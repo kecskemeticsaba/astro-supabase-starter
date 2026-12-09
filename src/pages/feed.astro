@@ -1,0 +1,83 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+import PostCard from "../components/PostCard.astro";
+import { fetchFeed } from "../utils/community";
+import { isSupabaseConfigured } from "../utils/database";
+
+export const prerender = false;
+
+const configured = isSupabaseConfigured();
+const posts = await fetchFeed();
+
+// Which posts did the signed-in user already like? Server-side we cannot
+// know the user, so likes are rendered un-liked; the client script marks
+// them after checking the session (see the inline script below).
+const likedIds = new Set<string>();
+---
+
+<Layout title="Hírfolyam | ZDON Közösség">
+  <EnvNotice />
+
+  <h1 class="mb-2 text-4xl font-bold">Hírfolyam</h1>
+  <p class="mb-6 text-neutral-400">
+    A közösség legfrissebb bejegyzései. A ZDON Coin oldala továbbra is a főoldalon
+    (<a href="/" class="text-green-400">zdon</a>) érhető el.
+  </p>
+
+  <div class="mb-6 flex gap-2">
+    <button id="filter-all" type="button" class="px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold">Összes</button>
+    <button id="filter-following" type="button" class="px-4 py-2 rounded bg-neutral-700 text-white">Követettek</button>
+  </div>
+
+  <form id="post-form" class="mb-8 rounded border border-neutral-600 bg-neutral-900/60 p-4">
+    <label for="post-content" class="mb-2 block font-bold">Új bejegyzés</label>
+    <textarea
+      id="post-content"
+      rows="3"
+      maxlength="2000"
+      placeholder="Mi jár a fejedben?"
+      class="w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+    ></textarea>
+    <button type="submit" class="mt-3 px-4 py-2 bg-green-500 rounded text-neutral-900 font-bold hover:bg-green-600">
+      Közzététel
+    </button>
+    <p id="msg" class="mt-2 hidden text-sm"></p>
+  </form>
+
+  <div id="feed-list">
+    {configured && posts.length === 0 && (
+      <p class="text-neutral-400">Még nincs bejegyzés. Légy te az első!</p>
+    )}
+    {!configured && (
+      <p class="text-neutral-400">
+        A hírfolyam üres, mert a Supabase nincs beállítva. A bejegyzések akkor jelennek meg,
+        ha kitöltöd a <code>.env</code> fájlt és lefuttatod a migrációkat.
+      </p>
+    )}
+    {posts.map((post) => <PostCard post={post} liked={likedIds.has(post.id)} />)}
+  </div>
+</Layout>
+
+<script>
+  import { initPostForm, initLikeButtons, initFeedFilter } from "../utils/community-client";
+  import { getSupabase } from "../utils/database";
+  // Re-exported helper: mark the signed-in user's likes after load.
+  initPostForm();
+  initLikeButtons();
+  initFeedFilter();
+  void (async () => {
+    const client = getSupabase();
+    if (!client) return;
+    const { data } = await client.auth.getUser();
+    if (!data.user) return;
+    const { data: likes } = await client.from("post_likes").select("post_id").eq("user_id", data.user.id);
+    const liked = new Set((likes ?? []).map((r) => r.post_id));
+    document.querySelectorAll<HTMLButtonElement>(".like-btn").forEach((btn) => {
+      if (btn.dataset.postId && liked.has(btn.dataset.postId)) {
+        btn.dataset.liked = "true";
+        btn.classList.add("text-red-400");
+      }
+    });
+  })();
+</script>

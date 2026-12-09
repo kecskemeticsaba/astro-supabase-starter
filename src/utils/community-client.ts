@@ -1,0 +1,321 @@
+// Browser-side wiring for the community site.
+// All writes go straight to Supabase with the anon key; Row Level Security
+// (see supabase/migrations) only lets a signed-in user act as themselves.
+import { getSupabase, isSupabaseConfigured } from './database'
+import { slugify } from './community'
+
+type SupabaseClient = NonNullable<ReturnType<typeof getSupabase>>
+
+function el<T extends HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null
+}
+
+function showMsg(id: string, text: string, ok = false): void {
+  const node = el<HTMLElement>(id)
+  if (!node) return
+  node.textContent = text
+  node.classList.remove('hidden')
+  node.style.color = ok ? '#4ade80' : '#f87171'
+}
+
+async function requireClient(): Promise<SupabaseClient | null> {
+  if (!isSupabaseConfigured()) {
+    showMsg('msg', 'A Supabase nincs beállítva. Add meg a PUBLIC_SUPABASE_URL és PUBLIC_SUPABASE_ANON_KEY értékeket a .env fájlban.')
+    return null
+  }
+  return getSupabase()
+}
+
+async function currentUserId(client: SupabaseClient): Promise<string | null> {
+  const { data } = await client.auth.getUser()
+  return data.user?.id ?? null
+}
+
+async function ensureProfile(client: SupabaseClient, userId: string, email: string | undefined): Promise<void> {
+  const { data } = await client.from('profiles').select('id').eq('id', userId).single()
+  if (data) return
+  const base = (email ?? 'felhasznalo').split('@')[0].replace(/[^a-zA-Z0-9_.-]/g, '').toLowerCase() || 'felhasznalo'
+  await client.from('profiles').insert({
+    id: userId,
+    username: `${base}_${userId.slice(0, 8)}`,
+    display_name: base,
+  })
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c))
+}
+
+/** Auth page: sign-up + sign-in with email + password. */
+export function initAuthForm(): void {
+  const form = el<HTMLFormElement>('auth-form')
+  const modeInput = el<HTMLInputElement>('auth-mode')
+  if (!form || !modeInput) return
+  const signupBtn = el<HTMLButtonElement>('btn-signup')
+  const signinBtn = el<HTMLButtonElement>('btn-signin')
+
+  const setMode = (mode: 'signup' | 'signin'): void => {
+    modeInput.value = mode
+    if (signupBtn) signupBtn.className = mode === 'signup' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+    if (signinBtn) signinBtn.className = mode === 'signin' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+  }
+  signupBtn?.addEventListener('click', () => setMode('signup'))
+  signinBtn?.addEventListener('click', () => setMode('signin'))
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = await requireClient()
+    if (!client) return
+    const email = (el<HTMLInputElement>('auth-email')?.value ?? '').trim()
+    const password = el<HTMLInputElement>('auth-password')?.value ?? ''
+    if (!email || password.length < 6) {
+      showMsg('msg', 'Adj meg egy e-mail-címet és legalább 6 karakteres jelszót.')
+      return
+    }
+    showMsg('msg', 'Dolgozom…', true)
+    if (modeInput.value === 'signup') {
+      const { data, error } = await client.auth.signUp({ email, password })
+      if (error) return showMsg('msg', `Regisztráció nem sikerült: ${error.message}`)
+      if (data.user) await ensureProfile(client, data.user.id, email)
+      showMsg('msg', 'Regisztráció kész! Nézd meg az e-mail-fiókodat, ha megerősítés kell, aztán jelentkezz be.', true)
+      setMode('signin')
+    } else {
+      const { data, error } = await client.auth.signInWithPassword({ email, password })
+      if (error) return showMsg('msg', `Belépés nem sikerült: ${error.message}`)
+      if (data.user) await ensureProfile(client, data.user.id, email)
+      window.location.href = '/feed'
+    }
+  })
+}
+
+/** Sign-out button (present in the header on signed-in pages). */
+export function initSignOut(): void {
+  const btn = el<HTMLButtonElement>('btn-signout')
+  if (!btn) return
+  btn.addEventListener('click', async () => {
+    const client = getSupabase()
+    if (client) await client.auth.signOut()
+    window.location.href = '/auth'
+  })
+}
+
+/** Update the header auth area: show profile link / sign-out when signed in. */
+export async function initHeaderAuth(): Promise<void> {
+  const client = getSupabase()
+  const area = el<HTMLElement>('header-auth')
+  if (!client || !area) return
+  const { data } = await client.auth.getUser()
+  if (!data.user) return
+  const { data: profile } = await client.from('profiles').select('username,display_name').eq('id', data.user.id).single()
+  const name = profile?.display_name || profile?.username || 'Profilom'
+  const href = profile?.username ? `/profile/${profile.username}` : '/profile/edit'
+  area.innerHTML =
+    `<a href="${href}" class="hover:underline">${escapeHtml(name)}</a> ` +
+    `<a href="/profile/edit" class="hover:underline">Szerkesztés</a> ` +
+    `<button id="btn-signout" type="button" class="hover:underline">Kilépés</button>`
+  initSignOut()
+}
+
+/** Create-post form. data-group-id (optional) posts into a group. */
+export function initPostForm(): void {
+  const form = el<HTMLFormElement>('post-form')
+  if (!form) return
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      showMsg('msg', 'Előbb jelentkezz be a /auth oldalon.')
+      return
+    }
+    await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
+    const content = (el<HTMLTextAreaElement>('post-content')?.value ?? '').trim()
+    if (!content) return showMsg('msg', 'Írj valamit a bejegyzésbe.')
+    const groupId = form.dataset.groupId || null
+    const { error } = await client.from('posts').insert({ author_id: userId, content, group_id: groupId })
+    if (error) return showMsg('msg', `Nem sikerült közzétenni: ${error.message}`)
+    window.location.reload()
+  })
+}
+
+/** Like buttons: <button class="like-btn" data-post-id="...">. One like per user. */
+export function initLikeButtons(): void {
+  document.querySelectorAll<HTMLButtonElement>('.like-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const client = await requireClient()
+      if (!client) return
+      const userId = await currentUserId(client)
+      if (!userId) {
+        showMsg('msg', 'A kedveléshez jelentkezz be.')
+        return
+      }
+      const postId = btn.dataset.postId
+      if (!postId) return
+      const liked = btn.dataset.liked === 'true'
+      const countEl = btn.querySelector('.like-count')
+      if (liked) {
+        const { error } = await client.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId)
+        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        btn.dataset.liked = 'false'
+        if (countEl) countEl.textContent = String(Math.max(0, Number(countEl.textContent || '0') - 1))
+      } else {
+        const { error } = await client.from('post_likes').insert({ post_id: postId, user_id: userId })
+        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        btn.dataset.liked = 'true'
+        if (countEl) countEl.textContent = String(Number(countEl.textContent || '0') + 1)
+      }
+      btn.classList.toggle('text-red-400', btn.dataset.liked === 'true')
+    })
+  })
+}
+
+/** Follow / unfollow button on a profile. data-profile-id = the profile to follow. */
+export function initFollowButton(): void {
+  const btn = el<HTMLButtonElement>('follow-btn')
+  if (!btn) return
+  btn.addEventListener('click', async () => {
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return showMsg('msg', 'A követéshez jelentkezz be.')
+    const targetId = btn.dataset.profileId
+    if (!targetId || targetId === userId) return
+    const following = btn.dataset.following === 'true'
+    if (following) {
+      const { error } = await client.from('follows').delete().eq('follower_id', userId).eq('following_id', targetId)
+      if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+      btn.dataset.following = 'false'
+      btn.textContent = 'Követés'
+    } else {
+      const { error } = await client.from('follows').insert({ follower_id: userId, following_id: targetId })
+      if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+      btn.dataset.following = 'true'
+      btn.textContent = 'Követed ✓'
+    }
+    window.location.reload()
+  })
+}
+
+/** Feed filter: "Összes" / "Követettek" — hides posts whose author is not followed. */
+export function initFeedFilter(): void {
+  const allBtn = el<HTMLButtonElement>('filter-all')
+  const followingBtn = el<HTMLButtonElement>('filter-following')
+  if (!allBtn || !followingBtn) return
+  const setActive = (which: 'all' | 'following'): void => {
+    allBtn.className = which === 'all' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+    followingBtn.className = which === 'following' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+  }
+  allBtn.addEventListener('click', () => {
+    setActive('all')
+    document.querySelectorAll<HTMLElement>('[data-post]').forEach((p) => { p.style.display = '' })
+  })
+  followingBtn.addEventListener('click', async () => {
+    setActive('following')
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return showMsg('msg', 'A „Követettek” szűrőhöz jelentkezz be.')
+    const { data } = await client.from('follows').select('following_id').eq('follower_id', userId)
+    const followed = new Set((data ?? []).map((r) => r.following_id))
+    document.querySelectorAll<HTMLElement>('[data-post]').forEach((p) => {
+      p.style.display = followed.has(p.dataset.authorId ?? '') ? '' : 'none'
+    })
+  })
+}
+
+/** Create-group form on /groups. */
+export function initGroupForm(): void {
+  const form = el<HTMLFormElement>('group-form')
+  if (!form) return
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return showMsg('msg', 'Csoport létrehozásához jelentkezz be.')
+    await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
+    const name = (el<HTMLInputElement>('group-name')?.value ?? '').trim()
+    const description = (el<HTMLTextAreaElement>('group-description')?.value ?? '').trim()
+    if (!name) return showMsg('msg', 'Adj nevet a csoportnak.')
+    const slug = slugify(name)
+    const { data, error } = await client
+      .from('groups')
+      .insert({ name, slug, description: description || null, owner_id: userId })
+      .select('id, slug')
+      .single()
+    if (error) return showMsg('msg', `Nem sikerült létrehozni: ${error.message}`)
+    if (data) {
+      await client.from('group_members').insert({ group_id: data.id, user_id: userId })
+      window.location.href = `/groups/${data.slug}`
+    }
+  })
+}
+
+/** Join / leave button on a group page. */
+export function initGroupJoin(): void {
+  const btn = el<HTMLButtonElement>('group-join-btn')
+  if (!btn) return
+  btn.addEventListener('click', async () => {
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return showMsg('msg', 'A csatlakozáshoz jelentkezz be.')
+    const groupId = btn.dataset.groupId
+    if (!groupId) return
+    const member = btn.dataset.member === 'true'
+    if (member) {
+      const { error } = await client.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId)
+      if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+    } else {
+      const { error } = await client.from('group_members').insert({ group_id: groupId, user_id: userId })
+      if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+    }
+    window.location.reload()
+  })
+}
+
+/** Edit-profile form: prefills from the signed-in user, saves to profiles. */
+export function initProfileEdit(): void {
+  const form = el<HTMLFormElement>('profile-form')
+  if (!form) return
+  const load = async (): Promise<void> => {
+    const client = await requireClient()
+    if (!client) return
+    const { data } = await client.auth.getUser()
+    if (!data.user) {
+      showMsg('msg', 'Előbb jelentkezz be a /auth oldalon.')
+      return
+    }
+    const { data: profile } = await client.from('profiles').select('*').eq('id', data.user.id).single()
+    if (profile) {
+      const set = (id: string, value: string | null): void => {
+        const input = el<HTMLInputElement | HTMLTextAreaElement>(id)
+        if (input) input.value = value ?? ''
+      }
+      set('profile-username', profile.username)
+      set('profile-display-name', profile.display_name)
+      set('profile-bio', profile.bio)
+      set('profile-avatar', profile.avatar_url)
+    }
+    form.dataset.userId = data.user.id
+  }
+  void load()
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = await requireClient()
+    if (!client) return
+    const userId = form.dataset.userId || (await currentUserId(client))
+    if (!userId) return showMsg('msg', 'Előbb jelentkezz be.')
+    const username = (el<HTMLInputElement>('profile-username')?.value ?? '').trim().toLowerCase()
+    const display_name = (el<HTMLInputElement>('profile-display-name')?.value ?? '').trim() || null
+    const bio = (el<HTMLTextAreaElement>('profile-bio')?.value ?? '').trim() || null
+    const avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
+    if (!username) return showMsg('msg', 'Adj meg egy felhasználónevet.')
+    const { error } = await client
+      .from('profiles')
+      .upsert({ id: userId, username, display_name, bio, avatar_url }, { onConflict: 'id' })
+    if (error) return showMsg('msg', `Mentés nem sikerült: ${error.message} (Lehet, hogy ez a felhasználónév már foglalt.)`)
+    window.location.href = `/profile/${username}`
+  })
+}

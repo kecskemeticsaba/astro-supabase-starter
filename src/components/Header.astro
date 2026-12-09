@@ -1,9 +1,21 @@
-<header class="max-w-4xl mx-auto mt-6 mb-16">
-  <nav class="flex justify-between">
+<header class="max-w-4xl mx-auto mt-6 mb-8">
+  <nav class="flex flex-wrap items-center justify-between gap-4">
     <a
       href="/"
       class="text-2xl font-bold hover:underline hover:underline-offset-4 hover:decoration-green-500"
-      ><span class="text-green-500">&#10022;</span> Astro Supabase Starter
+      ><span class="text-green-500">&#10022;</span> ZDON Közösség
     </a>
+    <div class="flex flex-wrap items-center gap-4 text-base">
+      <a href="/feed" class="hover:underline">Hírfolyam</a>
+      <a href="/groups" class="hover:underline">Csoportok</a>
+      <span id="header-auth">
+        <a href="/auth" class="hover:underline">Belépés</a>
+      </span>
+    </div>
   </nav>
 </header>
+
+<script>
+  import { initHeaderAuth } from "../utils/community-client";
+  initHeaderAuth();
+</script>

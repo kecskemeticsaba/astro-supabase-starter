@@ -1,0 +1,16 @@
+---
+import { isSupabaseConfigured } from "../utils/database";
+const configured = isSupabaseConfigured();
+---
+{!configured && (
+  <div class="mb-6 rounded border border-yellow-600 bg-yellow-900/40 px-4 py-3 text-yellow-200">
+    <strong>Supabase nincs beállítva.</strong>
+    <p class="mt-1 text-sm">
+      A közösségi funkciókhoz (profil, bejegyzések, követés, csoportok) szükség van egy Supabase projektre.
+      Másold le a <code>.env-example</code> fájlt <code>.env</code> néven, és töltsd ki:
+      <code>PUBLIC_SUPABASE_URL</code> és <code>PUBLIC_SUPABASE_ANON_KEY</code>.
+      A szerveroldali olvasáshoz ugyanezek <code>SUPABASE_URL</code> / <code>SUPABASE_ANON_KEY</code> néven is megadhatók.
+      A táblákat a <code>supabase/migrations/</code> mappában lévő SQL fájlokkal hozd létre.
+    </p>
+  </div>
+)}

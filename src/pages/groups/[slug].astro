@@ -1,0 +1,95 @@
+---
+import Layout from "../../components/Layout.astro";
+import EnvNotice from "../../components/EnvNotice.astro";
+import PostCard from "../../components/PostCard.astro";
+import { fetchGroupBySlug, fetchPostsByGroup, fetchGroupMemberCount } from "../../utils/community";
+
+export const prerender = false;
+
+
+const { slug } = Astro.params;
+if (!slug) throw new Error("Hiányzik a csoport azonosítója");
+
+const group = await fetchGroupBySlug(slug);
+const posts = group ? await fetchPostsByGroup(group.id) : [];
+const memberCount = group ? await fetchGroupMemberCount(group.id) : 0;
+---
+
+<Layout title={`${group?.name || slug} | Csoport`}>
+  <EnvNotice />
+
+  {!group ? (
+    <div>
+      <h1 class="mb-2 text-4xl font-bold">Nincs ilyen csoport</h1>
+      <p class="text-neutral-400">A(z) „{slug}” csoport nem található.</p>
+      <p class="mt-4"><a href="/groups" class="text-green-400">Vissza a csoportokhoz</a></p>
+    </div>
+  ) : (
+    <div>
+      <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 class="text-4xl font-bold">{group.name}</h1>
+          {group.description && <p class="mt-2 max-w-xl whitespace-pre-wrap">{group.description}</p>}
+          <p class="mt-3 text-sm text-neutral-400">{memberCount} tag</p>
+        </div>
+        <button
+          id="group-join-btn"
+          type="button"
+          data-group-id={group.id}
+          data-member="false"
+          class="px-4 py-2 bg-green-500 rounded text-neutral-900 font-bold hover:bg-green-600"
+        >
+          Csatlakozás
+        </button>
+      </div>
+      <p id="msg" class="mb-4 hidden text-sm"></p>
+
+      <form id="post-form" data-group-id={group.id} class="mb-8 rounded border border-neutral-600 bg-neutral-900/60 p-4">
+        <label for="post-content" class="mb-2 block font-bold">Bejegyzés ebbe a csoportba</label>
+        <textarea
+          id="post-content"
+          rows="3"
+          maxlength="2000"
+          placeholder="Írj valamit a csoportnak…"
+          class="w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+        ></textarea>
+        <button type="submit" class="mt-3 px-4 py-2 bg-green-500 rounded text-neutral-900 font-bold hover:bg-green-600">
+          Közzététel a csoportban
+        </button>
+      </form>
+
+      <h2 class="mb-4 text-2xl font-bold">Csoport bejegyzései</h2>
+      {posts.length === 0 ? (
+        <p class="text-neutral-400">Még nincs bejegyzés ebben a csoportban.</p>
+      ) : (
+        posts.map((post) => <PostCard post={post} />)
+      )}
+    </div>
+  )}
+</Layout>
+
+<script>
+  import { initGroupJoin, initPostForm, initLikeButtons } from "../../utils/community-client";
+  import { getSupabase as getClient } from "../../utils/database";
+  initGroupJoin();
+  initPostForm();
+  initLikeButtons();
+  // Show "Kilépés" if the signed-in user is already a member.
+  void (async () => {
+    const client = getClient();
+    if (!client) return;
+    const { data } = await client.auth.getUser();
+    const btn = document.getElementById("group-join-btn") as HTMLButtonElement | null;
+    if (!data.user || !btn) return;
+    const { data: member } = await client
+      .from("group_members")
+      .select("group_id")
+      .eq("group_id", btn.dataset.groupId ?? "")
+      .eq("user_id", data.user.id)
+      .single();
+    if (member) {
+      btn.dataset.member = "true";
+      btn.textContent = "Kilépés";
+    }
+  })();
+</script>

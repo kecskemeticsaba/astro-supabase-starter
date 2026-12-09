@@ -2,6 +2,23 @@
 @plugin "@tailwindcss/typography";
 
 @layer base {
+  /* Telefonos app: a notch / gesztus-sáv ne takarja ki a tartalmat. */
+  html {
+    min-height: 100dvh;
+  }
+  body {
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  /* Beviteli mezők: 16px betűméret, hogy a telefon ne nagyítson bele. */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
   a {
     @apply hover:underline hover:underline-offset-2 hover:decoration-green-500;
   }

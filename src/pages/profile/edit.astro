@@ -8,39 +8,39 @@ export const prerender = false;
 <Layout title="Profil szerkesztése | VYBE">
   <EnvNotice />
 
-  <h1 class="mb-2 text-4xl font-bold">Profil szerkesztése</h1>
-  <p class="mb-6 text-neutral-400">
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">Profil szerkesztése</h1>
+  <p class="mb-6 text-purple-300/70">
     A felhasználóneved egyedi, kisbetűs, és a profilod címe lesz: /profile/felhasznalonev.
     Ha még nem vagy bejelentkezve, először lépj be a <a href="/auth" class="text-purple-300">belépés oldalon</a>.
   </p>
 
-  <form id="profile-form" class="max-w-md rounded border border-neutral-600 bg-neutral-900/60 p-4">
+  <form id="profile-form" class="tesla-card max-w-md">
     <label for="profile-username" class="mb-1 block font-bold">Felhasználónév</label>
     <input
       id="profile-username"
       type="text"
       required
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     />
     <label for="profile-display-name" class="mb-1 block font-bold">Megjelenített név</label>
     <input
       id="profile-display-name"
       type="text"
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     />
     <label for="profile-bio" class="mb-1 block font-bold">Bemutatkozás</label>
     <textarea
       id="profile-bio"
       rows="3"
       maxlength="500"
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     ></textarea>
     <label for="profile-avatar" class="mb-1 block font-bold">Profilkép URL-je</label>
     <input
       id="profile-avatar"
       type="url"
       placeholder="https://…"
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     />
     <button type="submit" class="tesla-btn">
       Mentés

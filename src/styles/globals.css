@@ -70,6 +70,81 @@
     box-shadow: inset 0 0 32px rgba(157, 78, 221, 0.35);
     animation: frame-glow 2.4s ease-in-out infinite;
   }
+  /* VYBE logo kep: koronas lila V, neon fennyel. */
+  .vybe-logo {
+    @apply rounded-3xl;
+    box-shadow: 0 0 28px rgba(157, 78, 221, 0.65), 0 0 60px rgba(157, 78, 221, 0.25);
+  }
+  /* Kategoria-chip a VYBE kep alapjan: ikon-negyzet + felirat alatta. */
+  .vybe-chip {
+    @apply flex flex-col items-center gap-1 text-xs font-bold text-white;
+  }
+  .vybe-chip:hover {
+    text-decoration: none;
+  }
+  .vybe-chip-icon {
+    @apply flex h-11 w-11 items-center justify-center rounded-xl border border-purple-500/60 bg-purple-950/70 text-purple-200;
+    box-shadow: 0 0 14px rgba(157, 78, 221, 0.45);
+  }
+  .vybe-chip-icon svg {
+    @apply h-6 w-6;
+  }
+  .vybe-chip:hover .vybe-chip-icon {
+    @apply bg-purple-800/80 text-white;
+    box-shadow: 0 0 20px rgba(157, 78, 221, 0.8);
+  }
+  /* Fejlec navigacio: lila pill gombok. */
+  .chip-nav {
+    @apply rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-1.5 font-bold text-white;
+  }
+  .chip-nav:hover {
+    @apply bg-purple-800/70;
+    text-decoration: none;
+  }
+  /* Belepo oldal: lila holdas-varos hatterkep sotet fedessel. */
+  body.auth-page {
+    background:
+      linear-gradient(rgba(18, 10, 36, 0.42), rgba(18, 10, 36, 0.8)),
+      url('/vybe-bg.jpg') center top / cover no-repeat fixed,
+      #120a24;
+  }
+  /* Belepo kartya: eros neon feny, mint a kepen. */
+  .auth-card {
+    @apply rounded-3xl border border-purple-400/60 bg-[#1E1238]/80 p-5 backdrop-blur-sm;
+    box-shadow: 0 0 32px rgba(157, 78, 221, 0.55), inset 0 0 32px rgba(157, 78, 221, 0.18);
+  }
+  /* Ikonos beviteli mezo: ikon bal oldalt, szem-ikon jobb oldalt. */
+  .vybe-field {
+    @apply relative mb-4;
+  }
+  .vybe-field > svg.field-icon {
+    @apply pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-purple-300/80;
+  }
+  .vybe-field input {
+    @apply w-full rounded-xl border border-purple-500/60 bg-[#120A24]/90 p-3 pl-11 text-white placeholder:text-purple-300/50;
+  }
+  .vybe-field input:focus {
+    @apply border-fuchsia-400 outline-none;
+    box-shadow: 0 0 16px rgba(157, 78, 221, 0.6);
+  }
+  .vybe-field .field-eye {
+    @apply absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-purple-300/80 hover:text-white;
+  }
+  /* Lila beviteli mezo / gomb a belso oldalakon. */
+  .vybe-input {
+    @apply w-full rounded-xl border border-purple-500/60 bg-[#120A24] p-3 text-white placeholder:text-purple-300/50;
+  }
+  .vybe-input:focus {
+    @apply border-fuchsia-400 outline-none;
+    box-shadow: 0 0 16px rgba(157, 78, 221, 0.6);
+  }
+  .vybe-btn-ghost {
+    @apply rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white;
+  }
+  .vybe-btn-ghost:hover {
+    @apply bg-purple-800/70;
+    text-decoration: none;
+  }
 }
 
 @keyframes tesla-pulse {

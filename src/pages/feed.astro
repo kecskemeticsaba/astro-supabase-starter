@@ -19,24 +19,24 @@ const likedIds = new Set<string>();
 <Layout title="Hírfolyam | VYBE">
   <EnvNotice />
 
-  <h1 class="mb-2 text-4xl font-bold">Hírfolyam</h1>
-  <p class="mb-6 text-neutral-400">
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">Hírfolyam</h1>
+  <p class="mb-6 text-purple-300/70">
     A VYBE közösség legfrissebb bejegyzései.
   </p>
 
   <div class="mb-6 flex gap-2">
     <button id="filter-all" type="button" class="tesla-btn">Összes</button>
-    <button id="filter-following" type="button" class="px-4 py-2 rounded bg-neutral-700 text-white">Követettek</button>
+    <button id="filter-following" type="button" class="vybe-btn-ghost">Követettek</button>
   </div>
 
-  <form id="post-form" class="mb-8 rounded border border-neutral-600 bg-neutral-900/60 p-4">
+  <form id="post-form" class="tesla-card mb-8">
     <label for="post-content" class="mb-2 block font-bold">Új bejegyzés</label>
     <textarea
       id="post-content"
       rows="3"
       maxlength="2000"
       placeholder="Mi jár a fejedben?"
-      class="w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input"
     ></textarea>
     <button type="submit" class="tesla-btn mt-3">
       Közzététel
@@ -46,10 +46,10 @@ const likedIds = new Set<string>();
 
   <div id="feed-list">
     {configured && posts.length === 0 && (
-      <p class="text-neutral-400">Még nincs bejegyzés. Légy te az első!</p>
+      <p class="text-purple-300/70">Még nincs bejegyzés. Légy te az első!</p>
     )}
     {!configured && (
-      <p class="text-neutral-400">
+      <p class="text-purple-300/70">
         A hírfolyam üres, mert a Supabase nincs beállítva. A bejegyzések akkor jelennek meg,
         ha kitöltöd a <code>.env</code> fájlt és lefuttatod a migrációkat.
       </p>

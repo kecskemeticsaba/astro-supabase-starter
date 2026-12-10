@@ -17,12 +17,12 @@ for (const group of groups) {
 <Layout title="Csoportok | VYBE">
   <EnvNotice />
 
-  <h1 class="mb-2 text-4xl font-bold">Csoportok</h1>
-  <p class="mb-6 text-neutral-400">
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">Csoportok</h1>
+  <p class="mb-6 text-purple-300/70">
     Közösségek egy-egy téma köré. Csatlakozz, és írj bejegyzést a csoport saját oldalán.
   </p>
 
-  <form id="group-form" class="mb-8 max-w-md rounded border border-neutral-600 bg-neutral-900/60 p-4">
+  <form id="group-form" class="tesla-card mb-8 max-w-md">
     <h2 class="mb-3 text-xl font-bold">Új csoport létrehozása</h2>
     <label for="group-name" class="mb-1 block font-bold">Csoport neve</label>
     <input
@@ -30,13 +30,13 @@ for (const group of groups) {
       type="text"
       required
       placeholder="pl. VYBE rajongók"
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     />
     <label for="group-description" class="mb-1 block font-bold">Leírás</label>
     <textarea
       id="group-description"
       rows="3"
-      class="mb-4 w-full rounded border border-neutral-600 bg-neutral-800 p-2 text-white"
+      class="vybe-input mb-4"
     ></textarea>
     <button type="submit" class="tesla-btn">
       Csoport létrehozása
@@ -46,18 +46,18 @@ for (const group of groups) {
 
   <div>
     {configured && groups.length === 0 && (
-      <p class="text-neutral-400">Még nincs csoport. Hozd létre az elsőt!</p>
+      <p class="text-purple-300/70">Még nincs csoport. Hozd létre az elsőt!</p>
     )}
     {!configured && (
-      <p class="text-neutral-400">A csoportok akkor jelennek meg, ha a Supabase be van állítva.</p>
+      <p class="text-purple-300/70">A csoportok akkor jelennek meg, ha a Supabase be van állítva.</p>
     )}
     {groups.map((group) => (
-      <article class="mb-4 rounded border border-neutral-600 bg-neutral-900/60 p-4">
+      <article class="tesla-card mb-4">
         <h2 class="text-2xl font-bold">
           <a href={`/groups/${group.slug}`} class="text-purple-300 hover:underline">{group.name}</a>
         </h2>
-        {group.description && <p class="mt-1 text-neutral-300">{group.description}</p>}
-        <p class="mt-2 text-sm text-neutral-400">{counts.get(group.id) ?? 0} tag</p>
+        {group.description && <p class="mt-1 text-purple-100/80">{group.description}</p>}
+        <p class="mt-2 text-sm text-purple-300/70">{counts.get(group.id) ?? 0} tag</p>
       </article>
     ))}
   </div>

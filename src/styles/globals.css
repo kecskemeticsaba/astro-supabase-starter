@@ -108,6 +108,15 @@
       url('/vybe-bg.jpg') center top / cover no-repeat fixed,
       #120a24;
   }
+  /* Mobilon: allo hatterkep, hogy a hold es a ZDON-os alak is laatszodjon. */
+  @media (max-width: 640px) {
+    body.auth-page {
+      background:
+        linear-gradient(rgba(18, 10, 36, 0.42), rgba(18, 10, 36, 0.8)),
+        url('/vybe-bg-portrait.jpg') center top / cover no-repeat fixed,
+        #120a24;
+    }
+  }
   /* Belepo kartya: eros neon feny, mint a kepen. */
   .auth-card {
     @apply rounded-3xl border border-purple-400/60 bg-[#1E1238]/80 p-5 backdrop-blur-sm;

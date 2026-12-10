@@ -44,6 +44,9 @@ export type Database = {
           likes_count: number;
           group_id: string | null;
           created_at: string;
+          media_url: string | null;
+          media_type: string | null;
+          thumbnail_url: string | null;
         };
         Insert: {
           id?: string;
@@ -52,6 +55,9 @@ export type Database = {
           likes_count?: number;
           group_id?: string | null;
           created_at?: string;
+          media_url?: string | null;
+          media_type?: string | null;
+          thumbnail_url?: string | null;
         };
         Update: {
           id?: string;
@@ -60,6 +66,9 @@ export type Database = {
           likes_count?: number;
           group_id?: string | null;
           created_at?: string;
+          media_url?: string | null;
+          media_type?: string | null;
+          thumbnail_url?: string | null;
         };
         Relationships: [];
       };

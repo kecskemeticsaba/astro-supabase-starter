@@ -26,6 +26,12 @@ const authorHref = post.author?.username ? `/profile/${post.author.username}` : 
     </p>
   )}
   <p class="whitespace-pre-wrap break-words">{post.content}</p>
+  {post.media_url && post.media_type === "image" && (
+    <img src={post.media_url} alt="" class="mt-3 w-full rounded-xl border border-purple-500/40" loading="lazy" />
+  )}
+  {post.media_url && post.media_type === "video" && (
+    <video src={post.media_url} poster={post.thumbnail_url ?? undefined} controls preload="metadata" class="mt-3 w-full rounded-xl border border-purple-500/40"></video>
+  )}
   <footer class="mt-3">
     <button
       type="button"

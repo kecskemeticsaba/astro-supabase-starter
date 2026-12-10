@@ -17,8 +17,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const serverUrl = process.env.CAPACITOR_SERVER_URL;
 
 const config: CapacitorConfig = {
-  appId: 'com.kecskemeticsaba.community',
-  appName: 'Közösségi oldal',
+  appId: 'com.kecskemeticsaba.vybe',
+  appName: 'VYBE',
   webDir: 'dist',
   ...(serverUrl
     ? {

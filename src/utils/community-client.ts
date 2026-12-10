@@ -333,3 +333,83 @@ export function initProfileEdit(): void {
     window.location.href = `/profile/${username}`
   })
 }
+
+/** Account deletion page (/fiok-torlese): delete all own data, or send a deletion request. */
+export function initAccountDeletion(): void {
+  const form = el<HTMLFormElement>('delete-request-form')
+  const deleteBtn = el<HTMLButtonElement>('btn-delete-account')
+  const loggedIn = el<HTMLElement>('delete-logged-in')
+  const loggedOut = el<HTMLElement>('delete-logged-out')
+
+  // Show the instant-delete block only when signed in.
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const { data } = await client.auth.getUser()
+    const emailInput = el<HTMLInputElement>('delete-request-email')
+    if (data.user) {
+      loggedIn?.classList.remove('hidden')
+      loggedOut?.classList.add('hidden')
+      if (emailInput && !emailInput.value) emailInput.value = data.user.email ?? ''
+    } else {
+      loggedIn?.classList.add('hidden')
+      loggedOut?.classList.remove('hidden')
+    }
+  })()
+
+  // Two-step confirm, then delete everything owned by the user and sign out.
+  // Child rows first, profile last (its foreign keys cascade the rest anyway).
+  deleteBtn?.addEventListener('click', async () => {
+    if (deleteBtn.dataset.armed !== 'true') {
+      deleteBtn.dataset.armed = 'true'
+      deleteBtn.textContent = 'Biztosan törlöd? Kattints újra a megerősítéshez!'
+      return
+    }
+    const client = getSupabase()
+    if (!client) return showMsg('delete-msg', 'A Supabase nincs beállítva, a törlés most nem elérhető.')
+    const userId = await currentUserId(client)
+    if (!userId) return showMsg('delete-msg', 'Előbb jelentkezz be a /auth oldalon.')
+    deleteBtn.disabled = true
+    showMsg('delete-msg', 'Törlöm az adataidat…', true)
+    const fail = (label: string, message: string): void => {
+      showMsg('delete-msg', `Nem sikerült törölni (${label}): ${message}`)
+      deleteBtn.disabled = false
+      deleteBtn.dataset.armed = ''
+      deleteBtn.textContent = 'Fiókom és minden adatom törlése'
+    }
+    const e1 = (await client.from('post_likes').delete().eq('user_id', userId)).error
+    if (e1) return fail('lájkok', e1.message)
+    const e2 = (await client.from('follows').delete().eq('follower_id', userId)).error
+    if (e2) return fail('követések', e2.message)
+    const e3 = (await client.from('group_members').delete().eq('user_id', userId)).error
+    if (e3) return fail('csoporttagságok', e3.message)
+    const e4 = (await client.from('posts').delete().eq('author_id', userId)).error
+    if (e4) return fail('bejegyzések', e4.message)
+    const e5 = (await client.from('groups').delete().eq('owner_id', userId)).error
+    if (e5) return fail('csoportok', e5.message)
+    const e6 = (await client.from('profiles').delete().eq('id', userId)).error
+    if (e6) return fail('profil', e6.message)
+    await client.auth.signOut()
+    showMsg('delete-msg', 'A fiókod adatait töröltük. Átirányítunk a belépés oldalra…', true)
+    window.setTimeout(() => { window.location.href = '/auth' }, 2500)
+  })
+
+  // Deletion request form: works signed in and signed out alike.
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = getSupabase()
+    if (!client) return showMsg('request-msg', 'A Supabase nincs beállítva, a kérelem most nem menthető. Írj a kecskemetic63@gmail.com címre.')
+    const email = (el<HTMLInputElement>('delete-request-email')?.value ?? '').trim()
+    const reason = (el<HTMLTextAreaElement>('delete-request-reason')?.value ?? '').trim() || null
+    if (!email || !email.includes('@')) return showMsg('request-msg', 'Adj meg egy érvényes e-mail-címet.')
+    const { data } = await client.auth.getUser()
+    const { error } = await client.from('account_deletion_requests').insert({
+      user_id: data.user?.id ?? null,
+      email,
+      reason,
+    })
+    if (error) return showMsg('request-msg', 'A kérelem mentése most nem sikerült. Írj a kecskemetic63@gmail.com címre, és töröljük a fiókodat.')
+    showMsg('request-msg', 'Köszönjük! A törlési kérelmedet megkaptuk, hamarosan töröljük a fiókodat.', true)
+    form.reset()
+  })
+}

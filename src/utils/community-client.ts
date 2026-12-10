@@ -56,8 +56,8 @@ export function initAuthForm(): void {
 
   const setMode = (mode: 'signup' | 'signin'): void => {
     modeInput.value = mode
-    if (signupBtn) signupBtn.className = mode === 'signup' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
-    if (signinBtn) signinBtn.className = mode === 'signin' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+    if (signupBtn) signupBtn.className = mode === 'signup' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
+    if (signinBtn) signinBtn.className = mode === 'signin' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
   }
   signupBtn?.addEventListener('click', () => setMode('signup'))
   signinBtn?.addEventListener('click', () => setMode('signin'))
@@ -203,8 +203,8 @@ export function initFeedFilter(): void {
   const followingBtn = el<HTMLButtonElement>('filter-following')
   if (!allBtn || !followingBtn) return
   const setActive = (which: 'all' | 'following'): void => {
-    allBtn.className = which === 'all' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
-    followingBtn.className = which === 'following' ? 'px-4 py-2 rounded bg-green-500 text-neutral-900 font-bold' : 'px-4 py-2 rounded bg-neutral-700 text-white'
+    allBtn.className = which === 'all' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
+    followingBtn.className = which === 'following' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
   }
   allBtn.addEventListener('click', () => {
     setActive('all')

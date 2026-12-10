@@ -27,7 +27,7 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
       <p class="text-neutral-400">
         @{username} felhasználó nem található. Lehet, hogy még nem regisztrált, vagy a Supabase nincs beállítva.
       </p>
-      <p class="mt-4"><a href="/auth" class="text-green-400">Regisztrálj itt</a>, ha te lennél ez a felhasználó.</p>
+      <p class="mt-4"><a href="/auth" class="text-purple-300">Regisztrálj itt</a>, ha te lennél ez a felhasználó.</p>
     </div>
   ) : (
     <div>
@@ -47,7 +47,7 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
             type="button"
             data-profile-id={profile.id}
             data-following="false"
-            class="px-4 py-2 bg-green-500 rounded text-neutral-900 font-bold hover:bg-green-600"
+            class="tesla-btn"
           >
             Követés
           </button>

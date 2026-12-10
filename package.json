@@ -16,6 +16,8 @@
     "@astrojs/check": "^0.9.4",
     "@astrojs/netlify": "^6.1.0",
     "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
     "@capacitor/cli": "^9.1.1",
     "@capacitor/core": "^9.1.1",
     "@supabase/supabase-js": "^2.48.1",

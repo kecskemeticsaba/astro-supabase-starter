@@ -3,8 +3,51 @@
 // (see supabase/migrations) only lets a signed-in user act as themselves.
 import { getSupabase, isSupabaseConfigured } from './database'
 import { slugify } from './community'
+import { Capacitor } from '@capacitor/core'
+import { Browser } from '@capacitor/browser'
+import { App } from '@capacitor/app'
 
 type SupabaseClient = NonNullable<ReturnType<typeof getSupabase>>
+
+// Deep link, amire a Supabase visszairányítja a böngészőt Google-belépés
+// után az appban. Ezt a Supabase-ben is engedélyezni kell:
+// Authentication → URL Configuration → Redirect URLs: vybe://auth/callback
+const OAUTH_REDIRECT_SCHEME = 'vybe://auth/callback'
+
+let appUrlOpenRegistered = false
+
+/** Appban: a deep linkre érkező OAuth-kódot sessionre váltjuk. */
+function registerAppUrlOpen(client: SupabaseClient): void {
+  if (appUrlOpenRegistered) return
+  appUrlOpenRegistered = true
+  void App.addListener('appUrlOpen', async ({ url }) => {
+    if (!url.startsWith(OAUTH_REDIRECT_SCHEME)) return
+    await Browser.close().catch(() => undefined)
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return
+    }
+    const error = parsed.searchParams.get('error')
+    if (error) {
+      showMsg('msg', `Google belépés nem sikerült: ${parsed.searchParams.get('error_description') || error}`)
+      return
+    }
+    const code = parsed.searchParams.get('code')
+    if (!code) {
+      showMsg('msg', 'Google belépés nem sikerült: hiányzik a megerősítő kód.')
+      return
+    }
+    const { data, error: exchangeError } = await client.auth.exchangeCodeForSession(code)
+    if (exchangeError) {
+      showMsg('msg', `Google belépés nem sikerült: ${exchangeError.message}`)
+      return
+    }
+    if (data.user) await ensureProfile(client, data.user.id, data.user.email)
+    window.location.href = '/feed'
+  })
+}
 
 function el<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null
@@ -53,6 +96,26 @@ export function initGoogleButton(): void {
   btn.addEventListener('click', async () => {
     const client = await requireClient()
     if (!client) return
+    // Appban (Capacitor): a Google nem engedi a bejelentkezést beágyazott
+    // WebView-ből (disallowed_useragent), ezért a bejelentkezés a telefon
+    // rendes böngészőjében (Chrome Custom Tab) nyílik meg, és deep linken
+    // (vybe://auth/callback) tér vissza az appba.
+    if (Capacitor.isNativePlatform()) {
+      registerAppUrlOpen(client)
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { skipBrowserRedirect: true, redirectTo: OAUTH_REDIRECT_SCHEME },
+      })
+      if (error) return showMsg('msg', `Google belépés nem sikerült: ${error.message}`)
+      if (!data.url) return showMsg('msg', 'Google belépés nem sikerült: nem kaptunk bejelentkező linket.')
+      try {
+        await Browser.open({ url: data.url })
+      } catch (e) {
+        showMsg('msg', `Nem sikerült megnyitni a böngészőt: ${e instanceof Error ? e.message : 'ismeretlen hiba'}`)
+      }
+      return
+    }
+    // Böngészőben marad a sima átirányításos folyamat.
     const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/feed` },

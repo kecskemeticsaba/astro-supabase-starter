@@ -5,32 +5,34 @@ import EnvNotice from "../components/EnvNotice.astro";
 export const prerender = false;
 ---
 
-<Layout title="Belépés / Regisztráció | ZDON Közösség">
+<Layout title="Belépés | VYBE">
   <EnvNotice />
 
   <div class="mx-auto max-w-md text-center">
-    <p class="text-5xl"><span class="tesla-bolt">&#9889;</span></p>
-    <h1 class="mb-1 text-4xl font-bold text-purple-200">Belépés</h1>
+    <p class="text-3xl leading-none">👑</p>
+    <p class="bg-gradient-to-b from-violet-300 via-purple-500 to-fuchsia-500 bg-clip-text text-6xl font-black tracking-widest text-transparent drop-shadow-[0_0_18px_rgba(157,78,221,0.8)]">V</p>
+    <h1 class="bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black tracking-[0.3em] text-transparent">VYBE</h1>
+    <p class="mb-6 text-sm tracking-widest text-purple-300/90">— Közösségi Platform —</p>
   </div>
 
   <div class="tesla-card mx-auto max-w-md">
-    <div class="mb-4 flex gap-2">
-      <button id="btn-signup" type="button" class="tesla-btn flex-1">Regisztráció</button>
-      <button id="btn-signin" type="button" class="flex-1 rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white">Belépés</button>
+    <div class="mb-4 flex gap-2 rounded-full border border-purple-500/60 bg-[#120A24] p-1">
+      <button id="btn-signin" type="button" class="tesla-btn flex-1">Bejelentkezés</button>
+      <button id="btn-signup" type="button" class="flex-1 rounded-full px-4 py-2 font-bold text-white">Regisztráció</button>
     </div>
 
     <form id="auth-form">
-      <input id="auth-mode" type="hidden" value="signup" />
-      <label for="auth-email" class="mb-1 block font-bold">E-mail-cím</label>
+      <input id="auth-mode" type="hidden" value="signin" />
+      <label for="auth-email" class="mb-1 block font-bold">✉️ E-mail-cím vagy felhasználónév</label>
       <input
         id="auth-email"
         type="email"
         required
         autocomplete="email"
         class="mb-4 w-full rounded-xl border border-purple-500/60 bg-[#120A24] p-3 text-white placeholder:text-purple-300/50"
-        placeholder="E-mail-cím"
+        placeholder="E-mail-cím vagy felhasználónév"
       />
-      <label for="auth-password" class="mb-1 block font-bold">Jelszó</label>
+      <label for="auth-password" class="mb-1 block font-bold">🔒 Jelszó</label>
       <input
         id="auth-password"
         type="password"
@@ -40,24 +42,46 @@ export const prerender = false;
         class="mb-4 w-full rounded-xl border border-purple-500/60 bg-[#120A24] p-3 text-white placeholder:text-purple-300/50"
         placeholder="Jelszó"
       />
-      <button type="submit" class="tesla-btn w-full py-3 text-lg">
-        <span class="tesla-bolt">&#9889;</span> Folytatás <span class="tesla-bolt">&#9889;</span>
+      <div class="mb-4 flex items-center justify-between text-sm">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" checked class="accent-purple-500" /> Emlékezz rám
+        </label>
+        <a href="/auth" class="text-purple-300 underline">Elfelejtett jelszó?</a>
+      </div>
+      <button type="submit" class="tesla-btn flex w-full items-center justify-center gap-3 py-3 text-lg">
+        <svg width="34" height="16" viewBox="0 0 34 16" fill="none" aria-hidden="true"><polyline points="0,8 8,8 12,2 18,14 22,8 34,8" stroke="#FFE14D" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Bejelentkezés
+        <svg width="34" height="16" viewBox="0 0 34 16" fill="none" aria-hidden="true"><polyline points="0,8 8,8 12,2 18,14 22,8 34,8" stroke="#FFE14D" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
       </button>
       <p id="msg" class="mt-3 hidden text-sm"></p>
     </form>
+
+    <div class="my-5 flex items-center gap-3 text-sm text-purple-300/70">
+      <span class="h-px flex-1 bg-purple-500/40"></span> VAGY <span class="h-px flex-1 bg-purple-500/40"></span>
+    </div>
+
+    <button id="btn-google" type="button" class="flex w-full items-center justify-center gap-3 rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-3 font-bold text-white">
+      <span class="text-xl font-black"><span class="text-blue-400">G</span><span class="text-red-400">o</span><span class="text-yellow-300">o</span><span class="text-blue-400">g</span><span class="text-green-400">l</span><span class="text-red-400">e</span></span>
+      Belépés Google-fiókkal
+    </button>
+
+    <p class="mt-5 text-center text-sm text-purple-300/80">
+      Még nincs fiókod? <button id="link-signup" type="button" class="font-bold text-fuchsia-400 underline">Regisztrálj most!</button>
+    </p>
   </div>
 
   <p class="mt-6 text-center text-sm text-purple-300/80">
     Belépés után a <a href="/feed" class="text-purple-300">hírfolyamban</a> tudsz bejegyzést írni,
     másokat követni, és csoportokhoz csatlakozni.
   </p>
-  <p class="mt-2 text-center text-xs text-purple-300/60">
-    A profilod a regisztráció után automatikusan létrejön, a felhasználónevedet a
-    <a href="/profile/edit" class="text-purple-300">profil szerkesztésénél</a> tudod beállítani.
-  </p>
 </Layout>
 
 <script>
-  import { initAuthForm } from "../utils/community-client";
+  import { initAuthForm, initGoogleButton } from "../utils/community-client";
   initAuthForm();
+  initGoogleButton();
+  document.getElementById("link-signup")?.addEventListener("click", () => {
+    document.getElementById("btn-signup")?.click();
+    document.getElementById("auth-email")?.focus();
+  });
 </script>

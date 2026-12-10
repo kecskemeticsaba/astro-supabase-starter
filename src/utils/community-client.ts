@@ -47,6 +47,20 @@ function escapeHtml(text: string): string {
 }
 
 /** Auth page: sign-up + sign-in with email + password. */
+export function initGoogleButton(): void {
+  const btn = el<HTMLButtonElement>('btn-google')
+  if (!btn) return
+  btn.addEventListener('click', async () => {
+    const client = await requireClient()
+    if (!client) return
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/feed` },
+    })
+    if (error) showMsg('msg', `Google belépés nem sikerült: ${error.message}`)
+  })
+}
+
 export function initAuthForm(): void {
   const form = el<HTMLFormElement>('auth-form')
   const modeInput = el<HTMLInputElement>('auth-mode')
@@ -56,8 +70,8 @@ export function initAuthForm(): void {
 
   const setMode = (mode: 'signup' | 'signin'): void => {
     modeInput.value = mode
-    if (signupBtn) signupBtn.className = mode === 'signup' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
-    if (signinBtn) signinBtn.className = mode === 'signin' ? 'px-4 py-2 rounded bg-purple-500 text-white font-bold' : 'rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 font-bold text-white'
+    if (signupBtn) signupBtn.className = mode === 'signup' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
+    if (signinBtn) signinBtn.className = mode === 'signin' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
   }
   signupBtn?.addEventListener('click', () => setMode('signup'))
   signinBtn?.addEventListener('click', () => setMode('signin'))

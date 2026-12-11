@@ -520,3 +520,60 @@ export function initAccountDeletion(): void {
     form.reset()
   })
 }
+
+/** Bejelentő oldal (/bejelentes): szabálysértő bejegyzés vagy
+ * felhasználó bejelentése a reports táblába. */
+export function initReportForm(): void {
+  const form = el<HTMLFormElement>('report-form')
+  const loggedIn = el<HTMLElement>('report-logged-in')
+  const loggedOut = el<HTMLElement>('report-logged-out')
+  const postInput = el<HTMLInputElement>('report-post-id')
+  const postNote = el<HTMLElement>('report-post-note')
+  if (!form) return
+
+  // Ha a bejegyzéskártya „Jelentés” gombjáról jöttünk, a post id a
+  // query stringben van (?post=<id>); ezt küldjük a bejelentéssel.
+  const postId = new URLSearchParams(window.location.search).get('post')
+  if (postId && postInput) postInput.value = postId
+  if (postId && postNote) {
+    postNote.classList.remove('hidden')
+    postNote.textContent = `A bejelentés egy bejegyzésre vonatkozik (azonosító: ${postId.slice(0, 8)}…).`
+  }
+
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const { data } = await client.auth.getUser()
+    if (data.user) {
+      loggedIn?.classList.remove('hidden')
+      loggedOut?.classList.add('hidden')
+      form.dataset.userId = data.user.id
+    } else {
+      loggedIn?.classList.add('hidden')
+      loggedOut?.classList.remove('hidden')
+    }
+  })()
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = getSupabase()
+    if (!client) return showMsg('report-msg', 'A Supabase nincs beállítva, a bejelentés most nem menthető.')
+    const userId = form.dataset.userId || (await currentUserId(client))
+    if (!userId) return showMsg('report-msg', 'A bejelentéshez jelentkezz be a /auth oldalon.')
+    const reason = (el<HTMLSelectElement>('report-reason')?.value ?? '').trim()
+    const details = (el<HTMLTextAreaElement>('report-details')?.value ?? '').trim() || null
+    const post = postInput?.value || null
+    if (!reason) return showMsg('report-msg', 'Válassz okot a bejelentéshez.')
+    const { error } = await client.from('reports').insert({
+      post_id: post,
+      reported_user_id: null,
+      reporter_id: userId,
+      reason,
+      details,
+    })
+    if (error) return showMsg('report-msg', `A bejelentés nem sikerült: ${error.message}`)
+    showMsg('report-msg', 'Köszönjük! A bejelentésedet megkaptuk, kivizsgáljuk.', true)
+    form.reset()
+    if (postInput && post) postInput.value = post
+  })
+}

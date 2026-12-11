@@ -1,0 +1,59 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Bejelentés | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">Bejelentés</h1>
+  <p class="mb-6 text-purple-300/70">
+    Ha szabálysértő bejegyzést vagy felhasználót látsz, jelentsd be — minden bejelentést
+    kivizsgálunk. Gyermekbiztonsági aggály esetén lásd a
+    <a href="/gyermekbiztonsag" class="font-bold text-fuchsia-400 underline">gyermekbiztonsági normákat</a>
+    is.
+  </p>
+
+  <div id="report-logged-in" class="tesla-card hidden max-w-2xl">
+    <form id="report-form">
+      <p id="report-post-note" class="mb-4 hidden text-sm text-purple-300/80"></p>
+      <input id="report-post-id" type="hidden" />
+      <label for="report-reason" class="mb-1 block font-bold">Ok</label>
+      <select id="report-reason" required class="vybe-input mb-4">
+        <option value="Gyermekbiztonsági aggály">Gyermekbiztonsági aggály</option>
+        <option value="Nem megfelelő tartalom">Nem megfelelő tartalom</option>
+        <option value="Zaklatás">Zaklatás</option>
+        <option value="Spam">Spam</option>
+        <option value="Egyéb">Egyéb</option>
+      </select>
+      <label for="report-details" class="mb-1 block font-bold">Részletek (nem kötelező)</label>
+      <textarea
+        id="report-details"
+        rows="4"
+        maxlength="2000"
+        placeholder="Írd le röviden, mi a probléma: mi történt, hol láttad?"
+        class="vybe-input mb-4"
+      ></textarea>
+      <button type="submit" class="tesla-btn">Bejelentés küldése</button>
+      <p id="report-msg" class="mt-3 hidden text-sm"></p>
+    </form>
+  </div>
+
+  <div id="report-logged-out" class="tesla-card max-w-2xl">
+    <h2 class="mb-1 text-xl font-bold">Nem vagy bejelentkezve</h2>
+    <p>
+      A bejelentéshez először
+      <a href="/auth" class="font-bold text-fuchsia-400 underline">jelentkezz be</a>.
+      Ha nem tudsz belépni, írj a
+      <a href="mailto:kecskemetic63@gmail.com" class="font-bold text-fuchsia-400 underline">kecskemetic63@gmail.com</a>
+      címre.
+    </p>
+  </div>
+</Layout>
+
+<script>
+  import { initReportForm } from "../utils/community-client";
+  initReportForm();
+</script>

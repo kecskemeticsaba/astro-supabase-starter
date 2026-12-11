@@ -27,7 +27,7 @@ jobs:
         run: npm ci
       - name: Build web + sync Android
         env:
-          CAPACITOR_SERVER_URL: https://zdoncoin.netlify.app/feed
+          CAPACITOR_SERVER_URL: https://zdoncoin.netlify.app/auth
         run: npm run build:android
       - name: Decode keystore
         run: |

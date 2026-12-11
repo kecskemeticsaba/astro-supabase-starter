@@ -34,6 +34,27 @@ function registerAppUrlOpen(client: SupabaseClient): void {
       showMsg('msg', `Google belépés nem sikerült: ${parsed.searchParams.get('error_description') || error}`)
       return
     }
+    // A Supabase a tokent a flow-tól függően az URL fragment részében is
+    // visszaadhatja (#access_token=...&refresh_token=...), nem csak
+    // query-ben code formájában. A fragmentben is ugyanúgy lehet hiba.
+    const fragment = new URLSearchParams(parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash)
+    const fragmentError = fragment.get('error')
+    if (fragmentError) {
+      showMsg('msg', `Google belépés nem sikerült: ${fragment.get('error_description') || fragmentError}`)
+      return
+    }
+    const accessToken = fragment.get('access_token')
+    const refreshToken = fragment.get('refresh_token')
+    if (accessToken && refreshToken) {
+      const { data, error: sessionError } = await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+      if (sessionError) {
+        showMsg('msg', `Google belépés nem sikerült: ${sessionError.message}`)
+        return
+      }
+      if (data.user) await ensureProfile(client, data.user.id, data.user.email)
+      window.location.href = '/feed'
+      return
+    }
     const code = parsed.searchParams.get('code')
     if (!code) {
       showMsg('msg', 'Google belépés nem sikerült: hiányzik a megerősítő kód.')

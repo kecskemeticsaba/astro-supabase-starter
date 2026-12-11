@@ -1,4 +1,4 @@
-package com.kecskemeticsaba.community;
+package com.kecskemeticsaba.vybe;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

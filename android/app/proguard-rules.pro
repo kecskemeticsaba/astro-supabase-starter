@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# A launcher activity-t az R8 ne távolítsa el / nevezze át: a manifest
+# erre a névre hivatkozik, és nélküle az app indításkor összeomlik.
+-keep public class com.kecskemeticsaba.vybe.MainActivity

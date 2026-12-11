@@ -89,6 +89,15 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c))
 }
 
+/** Auth page: ha már be van jelentkezve a felhasználó, egyből a hírfolyamra küldjük. */
+export async function redirectIfSignedIn(): Promise<void> {
+  if (!isSupabaseConfigured()) return
+  const client = getSupabase()
+  if (!client) return
+  const { data } = await client.auth.getSession()
+  if (data.session) window.location.href = '/feed'
+}
+
 /** Auth page: sign-up + sign-in with email + password. */
 export function initGoogleButton(): void {
   const btn = el<HTMLButtonElement>('btn-google')

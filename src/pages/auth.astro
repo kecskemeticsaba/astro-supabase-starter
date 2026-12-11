@@ -84,7 +84,8 @@ export const prerender = false;
 </Layout>
 
 <script>
-  import { initAuthForm, initGoogleButton } from "../utils/community-client";
+  import { initAuthForm, initGoogleButton, redirectIfSignedIn } from "../utils/community-client";
+  void redirectIfSignedIn();
   initAuthForm();
   initGoogleButton();
   document.getElementById("link-signup")?.addEventListener("click", () => {

@@ -160,14 +160,24 @@ export function initAuthForm(): void {
   if (!form || !modeInput) return
   const signupBtn = el<HTMLButtonElement>('btn-signup')
   const signinBtn = el<HTMLButtonElement>('btn-signin')
+  const submitLabel = el<HTMLElement>('submit-label')
+  const switchText = el<HTMLElement>('auth-switch-text')
+  const switchLink = el<HTMLButtonElement>('link-switch')
 
   const setMode = (mode: 'signup' | 'signin'): void => {
     modeInput.value = mode
     if (signupBtn) signupBtn.className = mode === 'signup' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
     if (signinBtn) signinBtn.className = mode === 'signin' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
+    if (submitLabel) submitLabel.textContent = mode === 'signup' ? 'Regisztráció' : 'Bejelentkezés'
+    if (switchText) switchText.textContent = mode === 'signup' ? 'Már van fiókod?' : 'Még nincs fiókod?'
+    if (switchLink) switchLink.textContent = mode === 'signup' ? 'Jelentkezz be!' : 'Regisztrálj most!'
   }
   signupBtn?.addEventListener('click', () => setMode('signup'))
   signinBtn?.addEventListener('click', () => setMode('signin'))
+  switchLink?.addEventListener('click', () => {
+    setMode(modeInput.value === 'signup' ? 'signin' : 'signup')
+    el<HTMLInputElement>('auth-email')?.focus()
+  })
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
@@ -181,7 +191,11 @@ export function initAuthForm(): void {
     }
     showMsg('msg', 'Dolgozom…', true)
     if (modeInput.value === 'signup') {
-      const { data, error } = await client.auth.signUp({ email, password })
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: 'https://zdoncoin.netlify.app/auth' },
+      })
       if (error) return showMsg('msg', `Regisztráció nem sikerült: ${error.message}`)
       if (data.user) await ensureProfile(client, data.user.id, email)
       showMsg('msg', 'Regisztráció kész! Nézd meg az e-mail-fiókodat, ha megerősítés kell, aztán jelentkezz be.', true)

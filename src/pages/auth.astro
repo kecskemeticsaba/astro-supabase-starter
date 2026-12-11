@@ -55,9 +55,9 @@ export const prerender = false;
         </label>
         <a href="/auth" class="text-purple-300 underline">Elfelejtett jelszó?</a>
       </div>
-      <button type="submit" class="tesla-btn flex w-full items-center justify-center gap-3 py-3 text-lg">
+      <button id="btn-submit" type="submit" class="tesla-btn flex w-full items-center justify-center gap-3 py-3 text-lg">
         <svg width="34" height="16" viewBox="0 0 34 16" fill="none" aria-hidden="true"><polyline points="0,8 8,8 12,2 18,14 22,8 34,8" stroke="#FFE14D" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-        Bejelentkezés
+        <span id="submit-label">Bejelentkezés</span>
         <svg width="34" height="16" viewBox="0 0 34 16" fill="none" aria-hidden="true"><polyline points="0,8 8,8 12,2 18,14 22,8 34,8" stroke="#FFE14D" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
       </button>
       <p id="msg" class="mt-3 hidden text-sm"></p>
@@ -73,7 +73,7 @@ export const prerender = false;
     </button>
 
     <p class="mt-5 text-center text-sm text-purple-300/80">
-      Még nincs fiókod? <button id="link-signup" type="button" class="font-bold text-fuchsia-400 underline">Regisztrálj most!</button>
+      <span id="auth-switch-text">Még nincs fiókod?</span> <button id="link-switch" type="button" class="font-bold text-fuchsia-400 underline">Regisztrálj most!</button>
     </p>
   </div>
 
@@ -88,10 +88,6 @@ export const prerender = false;
   void redirectIfSignedIn();
   initAuthForm();
   initGoogleButton();
-  document.getElementById("link-signup")?.addEventListener("click", () => {
-    document.getElementById("btn-signup")?.click();
-    document.getElementById("auth-email")?.focus();
-  });
   document.getElementById("toggle-password")?.addEventListener("click", () => {
     const input = document.getElementById("auth-password") as HTMLInputElement | null;
     const open = document.getElementById("eye-open");

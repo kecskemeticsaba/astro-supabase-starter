@@ -1,0 +1,66 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+import { fetchPointsLeaderboard } from "../utils/community";
+import { isSupabaseConfigured } from "../utils/database";
+
+export const prerender = false;
+
+const configured = isSupabaseConfigured();
+const leaderboard = await fetchPointsLeaderboard();
+---
+
+<Layout title="Tokenek | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">💎 Tokenek</h1>
+  <p class="mb-6 text-purple-300/70">
+    VYBE pontok: a közösségi aktivitásodért járó belső pontok.
+    Saját bejegyzés = <strong>10 pont</strong>, kapott kedvelés = <strong>1 pont</strong>.
+    Ez nem kriptovaluta: nem vásárolható, nem váltható pénzre, csak a közösségen belüli elismerés.
+  </p>
+
+  <div class="tesla-card mb-8">
+    <p id="own-points" class="text-lg">Pontjaid betöltése…</p>
+  </div>
+
+  <h2 class="mb-4 text-2xl font-black text-purple-200">🏆 Ranglista</h2>
+
+  <div id="points-list">
+    {configured && leaderboard.length === 0 && (
+      <p class="text-purple-300/70">Még nincs tag a ranglistán.</p>
+    )}
+    {leaderboard.map((entry, index) => (
+      <article
+        class="tesla-card mb-3 flex items-center gap-4"
+        data-points-row={entry.profile.id}
+        data-points={entry.points}
+        data-rank={index + 1}
+      >
+        <span class="w-10 shrink-0 text-center text-2xl font-black text-yellow-300">
+          {index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : `${index + 1}.`}
+        </span>
+        {entry.profile.avatar_url ? (
+          <img src={entry.profile.avatar_url} alt="" class="h-12 w-12 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
+        ) : (
+          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>
+        )}
+        <div class="min-w-0 flex-1">
+          <a href={`/profile/${entry.profile.username}`} class="font-bold text-purple-300 hover:underline">
+            {entry.profile.display_name || entry.profile.username}
+            <span class="ml-2 font-normal text-purple-300/60">@{entry.profile.username}</span>
+          </a>
+          <p class="mt-1 text-sm text-purple-200/70">
+            {entry.postCount} bejegyzés · {entry.likesReceived} kapott kedvelés
+          </p>
+        </div>
+        <span class="shrink-0 text-xl font-black text-fuchsia-300">{entry.points} pont</span>
+      </article>
+    ))}
+  </div>
+</Layout>
+
+<script>
+  import { initOwnPoints } from "../utils/community-client";
+  initOwnPoints();
+</script>

@@ -237,7 +237,10 @@ export async function initHeaderAuth(): Promise<void> {
   initSignOut()
 }
 
-/** Create-post form. data-group-id (optional) posts into a group. */
+/** Create-post form. data-group-id (optional) posts into a group.
+ *  Optional file input (#post-file): image / video / audio upload to the
+ *  public Supabase Storage bucket "post-media" (see migration
+ *  20251212120000_post_media_bucket.sql — the bucket must exist). */
 export function initPostForm(): void {
   const form = el<HTMLFormElement>('post-form')
   if (!form) return
@@ -252,9 +255,36 @@ export function initPostForm(): void {
     }
     await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
     const content = (el<HTMLTextAreaElement>('post-content')?.value ?? '').trim()
-    if (!content) return showMsg('msg', 'Írj valamit a bejegyzésbe.')
+    const file = el<HTMLInputElement>('post-file')?.files?.[0] ?? null
+    if (!content && !file) return showMsg('msg', 'Írj valamit a bejegyzésbe, vagy csatolj fájlt.')
     const groupId = form.dataset.groupId || null
-    const { error } = await client.from('posts').insert({ author_id: userId, content, group_id: groupId })
+
+    let mediaUrl: string | null = null
+    let mediaType: string | null = null
+    if (file) {
+      if (file.type.startsWith('image/')) mediaType = 'image'
+      else if (file.type.startsWith('video/')) mediaType = 'video'
+      else if (file.type.startsWith('audio/')) mediaType = 'audio'
+      else return showMsg('msg', 'Csak kép-, videó- vagy hangfájlt tudsz csatolni.')
+      if (file.size > 50 * 1024 * 1024) return showMsg('msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
+      showMsg('msg', 'Feltöltöm a fájlt…', true)
+      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+      const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const { error: uploadError } = await client.storage.from('post-media').upload(path, file, { contentType: file.type })
+      if (uploadError) {
+        return showMsg('msg', `A fájl feltöltése nem sikerült: ${uploadError.message}`)
+      }
+      mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
+    }
+
+    const fallback = mediaType === 'audio' ? '🎵 Hangbejegyzés' : mediaType === 'video' ? '🎬 Videó' : mediaType === 'image' ? '🖼️ Kép' : ''
+    const { error } = await client.from('posts').insert({
+      author_id: userId,
+      content: content || fallback,
+      group_id: groupId,
+      media_url: mediaUrl,
+      media_type: mediaType,
+    })
     if (error) return showMsg('msg', `Nem sikerült közzétenni: ${error.message}`)
     window.location.reload()
   })
@@ -262,13 +292,14 @@ export function initPostForm(): void {
 
 /** Like buttons: <button class="like-btn" data-post-id="...">. One like per user. */
 export function initLikeButtons(): void {
+  const likeMsgId = document.getElementById('like-msg') ? 'like-msg' : 'msg'
   document.querySelectorAll<HTMLButtonElement>('.like-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const client = await requireClient()
       if (!client) return
       const userId = await currentUserId(client)
       if (!userId) {
-        showMsg('msg', 'A kedveléshez jelentkezz be.')
+        showMsg(likeMsgId, 'A kedveléshez jelentkezz be.')
         return
       }
       const postId = btn.dataset.postId
@@ -277,12 +308,12 @@ export function initLikeButtons(): void {
       const countEl = btn.querySelector('.like-count')
       if (liked) {
         const { error } = await client.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId)
-        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        if (error) return showMsg(likeMsgId, `Nem sikerült: ${error.message}`)
         btn.dataset.liked = 'false'
         if (countEl) countEl.textContent = String(Math.max(0, Number(countEl.textContent || '0') - 1))
       } else {
         const { error } = await client.from('post_likes').insert({ post_id: postId, user_id: userId })
-        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        if (error) return showMsg(likeMsgId, `Nem sikerült: ${error.message}`)
         btn.dataset.liked = 'true'
         if (countEl) countEl.textContent = String(Number(countEl.textContent || '0') + 1)
       }
@@ -576,4 +607,73 @@ export function initReportForm(): void {
     form.reset()
     if (postInput && post) postInput.value = post
   })
+}
+
+/** Közösség oldal: követés gombok a taglistán (.follow-btn, data-profile-id).
+ *  Betöltéskor jelöli, kit követ már a felhasználó; a saját gombot elrejti. */
+export function initFollowButtons(): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.follow-btn')
+  if (buttons.length === 0) return
+  const setState = (btn: HTMLButtonElement, following: boolean): void => {
+    btn.dataset.following = following ? 'true' : 'false'
+    btn.textContent = following ? 'Követed ✓' : 'Követés'
+    btn.className = following
+      ? 'follow-btn vybe-btn-ghost shrink-0'
+      : 'follow-btn tesla-btn shrink-0'
+  }
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return
+    buttons.forEach((btn) => {
+      if (btn.dataset.profileId === userId) btn.classList.add('hidden')
+    })
+    const { data } = await client.from('follows').select('following_id').eq('follower_id', userId)
+    const followed = new Set((data ?? []).map((r) => r.following_id))
+    buttons.forEach((btn) => {
+      if (btn.dataset.profileId && followed.has(btn.dataset.profileId)) setState(btn, true)
+    })
+  })()
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const client = await requireClient()
+      if (!client) return
+      const userId = await currentUserId(client)
+      if (!userId) return showMsg('msg', 'A követéshez jelentkezz be a /auth oldalon.')
+      const targetId = btn.dataset.profileId
+      if (!targetId || targetId === userId) return
+      const following = btn.dataset.following === 'true'
+      if (following) {
+        const { error } = await client.from('follows').delete().eq('follower_id', userId).eq('following_id', targetId)
+        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        setState(btn, false)
+      } else {
+        const { error } = await client.from('follows').insert({ follower_id: userId, following_id: targetId })
+        if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+        setState(btn, true)
+      }
+    })
+  })
+}
+
+/** Tokenek oldal: a bejelentkezett felhasználó saját pontjai a ranglistáról
+ *  (a sorok data-profile-id és data-points attribútumot hordoznak). */
+export function initOwnPoints(): void {
+  const box = el<HTMLElement>('own-points')
+  if (!box) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      box.innerHTML = 'Jelentkezz be a <a href="/auth" class="font-bold text-purple-300 underline">belépés oldalon</a>, hogy lásd a saját pontjaidat.'
+      return
+    }
+    const row = document.querySelector<HTMLElement>(`[data-points-row="${userId}"]`)
+    const points = row?.dataset.points ?? '0'
+    const rank = row?.dataset.rank ?? '–'
+    if (row) row.classList.add('border-fuchsia-400', 'bg-purple-900/70')
+    box.innerHTML = `A te pontjaid: <strong class="text-2xl text-fuchsia-300">${points} pont</strong> <span class="text-purple-300/70">(helyezésed: ${rank}.)</span>`
+  })()
 }

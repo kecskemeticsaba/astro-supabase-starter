@@ -1,0 +1,30 @@
+---
+import Layout from "../components/Layout.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Élő adás | VYBE">
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">📡 Élő adás</h1>
+  <p class="mb-6 text-purple-300/70">
+    Az élő közvetítés hamarosan érkezik a VYBE-re.
+  </p>
+
+  <div class="tesla-card">
+    <p class="mb-3 text-lg">
+      Őszintén: az élő adás még <strong>nem működik</strong>. Ehhez egy külön
+      streaming szolgáltatásra van szükség, amely a videót valós időben
+      továbbítja a nézőknek — ennek a bekötésén dolgozunk.
+    </p>
+    <p class="mb-3 text-purple-200/80">
+      Amíg elkészül, a videóidat a <a href="/videok" class="font-bold text-purple-300 underline">Videók</a>
+      oldalon oszthatod meg, a zenéidet pedig a <a href="/zene" class="font-bold text-purple-300 underline">Zene</a>
+      oldalon. A közösséggel a <a href="/feed" class="font-bold text-purple-300 underline">hírfolyamban</a>
+      és a <a href="/groups" class="font-bold text-purple-300 underline">csoportokban</a> tudsz kapcsolatot tartani.
+    </p>
+    <p class="text-purple-200/80">
+      Amint az élő adás valóban elindul, itt fogod megtalálni — addig nem
+      teszünk ide olyan gombot, ami nem csinál semmit.
+    </p>
+  </div>
+</Layout>

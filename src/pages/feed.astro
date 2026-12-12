@@ -2,6 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import PostCard from "../components/PostCard.astro";
+import PostForm from "../components/PostForm.astro";
 import { fetchFeed } from "../utils/community";
 import { isSupabaseConfigured } from "../utils/database";
 
@@ -29,20 +30,7 @@ const likedIds = new Set<string>();
     <button id="filter-following" type="button" class="vybe-btn-ghost">Követettek</button>
   </div>
 
-  <form id="post-form" class="tesla-card mb-8">
-    <label for="post-content" class="mb-2 block font-bold">Új bejegyzés</label>
-    <textarea
-      id="post-content"
-      rows="3"
-      maxlength="2000"
-      placeholder="Mi jár a fejedben?"
-      class="vybe-input"
-    ></textarea>
-    <button type="submit" class="tesla-btn mt-3">
-      Közzététel
-    </button>
-    <p id="msg" class="mt-2 hidden text-sm"></p>
-  </form>
+  <PostForm />
 
   <div id="feed-list">
     {configured && posts.length === 0 && (

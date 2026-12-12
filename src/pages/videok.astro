@@ -1,0 +1,44 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+import PostCard from "../components/PostCard.astro";
+import PostForm from "../components/PostForm.astro";
+import LikeInit from "../components/LikeInit.astro";
+import { fetchPostsByMediaType } from "../utils/community";
+import { isSupabaseConfigured } from "../utils/database";
+
+export const prerender = false;
+
+const configured = isSupabaseConfigured();
+const posts = await fetchPostsByMediaType("video");
+---
+
+<Layout title="Videók | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎬 Videók</h1>
+  <p class="mb-6 text-purple-300/70">
+    A közösség videós bejegyzései, a legújabb elöl.
+  </p>
+
+  <PostForm
+    label="Új videós bejegyzés"
+    placeholder="Írj valamit a videódhoz…"
+    accept="video/*"
+    fileLabel="Videófájl csatolása"
+  />
+
+  <div id="video-list">
+    {configured && posts.length === 0 && (
+      <p class="text-purple-300/70">Még nincs videós bejegyzés. Töltsd fel te az elsőt!</p>
+    )}
+    {posts.map((post) => <PostCard post={post} />)}
+  </div>
+
+  <LikeInit />
+</Layout>
+
+<script>
+  import { initPostForm } from "../utils/community-client";
+  initPostForm();
+</script>

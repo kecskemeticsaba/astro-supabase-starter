@@ -1,0 +1,25 @@
+---
+/* Kedvelés-gombok bekötése + a bejelentkezett felhasználó kedveléseinek jelölése. */
+---
+
+<p id="like-msg" class="mb-4 hidden text-sm"></p>
+
+<script>
+  import { initLikeButtons } from "../utils/community-client";
+  import { getSupabase } from "../utils/database";
+  initLikeButtons();
+  void (async () => {
+    const client = getSupabase();
+    if (!client) return;
+    const { data } = await client.auth.getUser();
+    if (!data.user) return;
+    const { data: likes } = await client.from("post_likes").select("post_id").eq("user_id", data.user.id);
+    const liked = new Set((likes ?? []).map((r) => r.post_id));
+    document.querySelectorAll<HTMLButtonElement>(".like-btn").forEach((btn) => {
+      if (btn.dataset.postId && liked.has(btn.dataset.postId)) {
+        btn.dataset.liked = "true";
+        btn.classList.add("text-red-400");
+      }
+    });
+  })();
+</script>

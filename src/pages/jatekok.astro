@@ -1,0 +1,113 @@
+---
+import Layout from "../components/Layout.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Játékok | VYBE">
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎮 Játékok</h1>
+  <p class="mb-6 text-purple-300/70">
+    Villám-reflex: 30 másodperced van. Kattints (vagy koppints) a felvillanó villámra, amilyen gyorsan csak tudsz!
+  </p>
+
+  <div class="tesla-card">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <p class="font-bold">Pontszám: <span id="game-score" class="text-2xl text-fuchsia-300">0</span></p>
+      <p class="font-bold">Idő: <span id="game-time" class="text-2xl text-fuchsia-300">30</span> mp</p>
+      <p class="font-bold">Legjobb: <span id="game-best" class="text-2xl text-yellow-300">0</span></p>
+    </div>
+
+    <div id="game-area" class="relative h-80 w-full overflow-hidden rounded-xl border border-purple-500/40 bg-purple-950/60">
+      <button
+        id="game-bolt"
+        type="button"
+        aria-label="Villám"
+        class="absolute hidden h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-yellow-300/70 bg-purple-900/80 text-4xl shadow-[0_0_25px_rgba(255,225,77,0.7)]"
+      >⚡</button>
+      <p id="game-hint" class="absolute inset-0 flex items-center justify-center px-4 text-center text-purple-300/80">
+        Nyomd meg az indítás gombot, és kapd el a villámokat!
+      </p>
+    </div>
+
+    <div class="mt-4 flex items-center gap-3">
+      <button id="game-start" type="button" class="tesla-btn">Indítás</button>
+      <p id="game-result" class="hidden font-bold text-green-400"></p>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  const area = document.getElementById("game-area") as HTMLDivElement;
+  const bolt = document.getElementById("game-bolt") as HTMLButtonElement;
+  const hint = document.getElementById("game-hint") as HTMLParagraphElement;
+  const startBtn = document.getElementById("game-start") as HTMLButtonElement;
+  const scoreEl = document.getElementById("game-score") as HTMLSpanElement;
+  const timeEl = document.getElementById("game-time") as HTMLSpanElement;
+  const bestEl = document.getElementById("game-best") as HTMLSpanElement;
+  const resultEl = document.getElementById("game-result") as HTMLParagraphElement;
+
+  const BEST_KEY = "vybe-villam-reflex-best";
+  let best = Number(localStorage.getItem(BEST_KEY) || "0");
+  bestEl.textContent = String(best);
+
+  let score = 0;
+  let timeLeft = 30;
+  let playing = false;
+  let timer: number | undefined;
+
+  function moveBolt(): void {
+    const pad = 40;
+    const x = pad + Math.random() * Math.max(1, area.clientWidth - pad * 2);
+    const y = pad + Math.random() * Math.max(1, area.clientHeight - pad * 2);
+    bolt.style.left = `${x}px`;
+    bolt.style.top = `${y}px`;
+  }
+
+  function endGame(): void {
+    playing = false;
+    window.clearInterval(timer);
+    bolt.classList.add("hidden");
+    bolt.classList.remove("flex");
+    hint.classList.remove("hidden");
+    hint.textContent = "Vége! Nyomd meg az indítást az új körhöz.";
+    startBtn.disabled = false;
+    startBtn.textContent = "Új játék";
+    if (score > best) {
+      best = score;
+      localStorage.setItem(BEST_KEY, String(best));
+      bestEl.textContent = String(best);
+      resultEl.textContent = `Új rekord: ${score} villám! ⚡`;
+    } else {
+      resultEl.textContent = `Eredményed: ${score} villám. A rekordod: ${best}.`;
+    }
+    resultEl.classList.remove("hidden");
+  }
+
+  bolt.addEventListener("click", () => {
+    if (!playing) return;
+    score += 1;
+    scoreEl.textContent = String(score);
+    moveBolt();
+  });
+
+  startBtn.addEventListener("click", () => {
+    if (playing) return;
+    playing = true;
+    score = 0;
+    timeLeft = 30;
+    scoreEl.textContent = "0";
+    timeEl.textContent = "30";
+    resultEl.classList.add("hidden");
+    hint.classList.add("hidden");
+    startBtn.disabled = true;
+    startBtn.textContent = "Megy a játék…";
+    bolt.classList.remove("hidden");
+    bolt.classList.add("flex");
+    moveBolt();
+    timer = window.setInterval(() => {
+      timeLeft -= 1;
+      timeEl.textContent = String(Math.max(0, timeLeft));
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  });
+</script>

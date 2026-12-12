@@ -144,3 +144,95 @@ export async function fetchGroupMemberCount(groupId: string): Promise<number> {
     .eq('group_id', groupId)
   return count ?? 0
 }
+
+/** Csak egy adott médiatípusú bejegyzések (videó / hang), legújabb elöl. */
+export async function fetchPostsByMediaType(mediaType: 'video' | 'audio' | 'image', limit = 50): Promise<PostWithAuthor[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('posts')
+    .select(POST_SELECT)
+    .eq('media_type', mediaType)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) {
+    console.error('Média-bejegyzések betöltése nem sikerült:', error)
+    return []
+  }
+  return (data ?? []) as unknown as PostWithAuthor[]
+}
+
+/** Trendek: a legkedveltebb bejegyzések elöl. */
+export async function fetchTrendingPosts(limit = 50): Promise<PostWithAuthor[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('posts')
+    .select(POST_SELECT)
+    .order('likes_count', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) {
+    console.error('Trendek betöltése nem sikerült:', error)
+    return []
+  }
+  return (data ?? []) as unknown as PostWithAuthor[]
+}
+
+/** Közösség: az összes tag profilja. */
+export async function fetchMembers(): Promise<Profile[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .order('created_at', { ascending: true })
+  if (error) {
+    console.error('Taglista betöltése nem sikerült:', error)
+    return []
+  }
+  return data ?? []
+}
+
+export interface MemberPoints {
+  profile: Profile
+  postCount: number
+  likesReceived: number
+  points: number
+}
+
+/**
+ * VYBE pontok: belső pontrendszer valódi adatokból.
+ * Saját bejegyzés = 10 pont, kapott kedvelés = 1 pont.
+ * Nem kriptó, nem vásárolható.
+ */
+export async function fetchPointsLeaderboard(): Promise<MemberPoints[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const [profilesRes, postsRes] = await Promise.all([
+    supabase.from('profiles').select('*'),
+    supabase.from('posts').select('author_id, likes_count'),
+  ])
+  if (profilesRes.error || postsRes.error) {
+    console.error('Pontok számítása nem sikerült:', profilesRes.error ?? postsRes.error)
+    return []
+  }
+  const stats = new Map<string, { postCount: number; likesReceived: number }>()
+  for (const post of postsRes.data ?? []) {
+    const entry = stats.get(post.author_id) ?? { postCount: 0, likesReceived: 0 }
+    entry.postCount += 1
+    entry.likesReceived += post.likes_count ?? 0
+    stats.set(post.author_id, entry)
+  }
+  return (profilesRes.data ?? [])
+    .map((profile) => {
+      const entry = stats.get(profile.id) ?? { postCount: 0, likesReceived: 0 }
+      return {
+        profile,
+        postCount: entry.postCount,
+        likesReceived: entry.likesReceived,
+        points: entry.postCount * 10 + entry.likesReceived,
+      }
+    })
+    .sort((a, b) => b.points - a.points)
+}

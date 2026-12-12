@@ -1,37 +1,59 @@
 ---
+// A főoldal a VYBE belépésre irányít. A régi ZDON oldal a /zdon címen él tovább.
 ---
 
-// Egyszerű statikus ZDON oldal
-
-<html lang="en">
+<html lang="hu">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#000000" />
-    <title>ZDON Coin</title>
+    <meta name="theme-color" content="#120a24" />
+    <meta http-equiv="refresh" content="0;url=/auth" />
+    <title>VYBE — Közösségi Platform</title>
+    <script is:inline>
+      window.location.replace('/auth');
+    </script>
     <style>
       body {
-        font-family: Arial, sans-serif;
-        background-color: #000;
-        color: #fff;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: radial-gradient(120% 120% at 50% 0%, #2a1b4d 0%, #120a24 60%);
+        color: #e0aaff;
+        min-height: 100vh;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
         text-align: center;
-        padding: 40px;
+        padding: 24px;
+      }
+      h1 {
+        font-size: clamp(40px, 10vw, 64px);
+        margin: 0 0 8px;
+        letter-spacing: 2px;
+        background: linear-gradient(135deg, #e0aaff, #9d4edd);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        text-shadow: 0 0 32px rgba(157, 78, 221, 0.45);
+      }
+      p {
+        color: #c9b8ff;
+        margin: 0 0 20px;
       }
       a {
-        color: #0ff;
-        font-size: 18px;
-        display: block;
-        margin: 10px 0;
+        color: #fff;
+        background: linear-gradient(135deg, #9d4edd, #7b2cbf);
+        padding: 12px 28px;
+        border-radius: 999px;
+        text-decoration: none;
+        font-weight: 700;
+        box-shadow: 0 0 24px rgba(157, 78, 221, 0.55);
       }
     </style>
   </head>
   <body>
-    <h1>🚀 ZDON Coin</h1>
-    <h2>The Web3 Mafia Boss</h2>
-    <p>Loyalty. Power. Real utility on Solana.</p>
-    <br />
-    <a href="https://pump.fun/AVK4JDNr77ok3LY8ERURGX6mEh9rSYAcbBNtjj9Hpump">👉 Buy on Pump.fun</a>
-    <a href="https://t.me/zdonfamily">👉 Join Telegram</a>
-    <a href="https://x.com/KCsaba28232?s=09">👉 Follow on X (Twitter)</a>
+    <h1>VYBE</h1>
+    <p>Közösségi Platform — átirányítás a belépéshez…</p>
+    <a href="/auth">Tovább a belépéshez</a>
   </body>
 </html>

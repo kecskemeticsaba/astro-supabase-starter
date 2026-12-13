@@ -61,6 +61,9 @@ export const prerender = false;
       </form>
     </div>
 
+    <button id="btn-audio" class="mt-4 hidden rounded-full bg-fuchsia-600 px-5 py-3 text-lg font-black text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500">
+      🔊 Hang bekapcsolása
+    </button>
     <button id="btn-leave" class="mt-4 rounded-full border border-red-400/70 px-5 py-2 font-bold text-red-300 hover:bg-red-600/20">
       ⏹ Kilépés az adásból
     </button>
@@ -230,7 +233,15 @@ export const prerender = false;
     publisherNames.clear();
     if (info.publish) publisherNames.set(myIdentity, myName);
 
-    room = new LK.Room({ adaptiveStream: true, dynacast: true });
+    room = new LK.Room({
+      adaptiveStream: true,
+      dynacast: true,
+      audioCaptureDefaults: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
     room
       .on(LK.RoomEvent.TrackSubscribed, (track: any, _pub: any, participant: any) => {
         if (track.kind === "video") {
@@ -261,6 +272,9 @@ export const prerender = false;
           if (data.type === "timer" && typeof data.endsAt === "number") startTimer(data.endsAt);
         } catch {}
       })
+      .on(LK.RoomEvent.AudioPlaybackStatusChanged, () => {
+        document.getElementById("btn-audio")!.classList.toggle("hidden", room?.canPlaybackAudio !== false);
+      })
       .on(LK.RoomEvent.Disconnected, () => leave(false));
 
     try {
@@ -283,13 +297,24 @@ export const prerender = false;
 
     if (info.publish) {
       try {
-        await room.localParticipant.enableCameraAndMicrophone();
+        await room.localParticipant.setCameraEnabled(true);
         const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
         if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
       } catch {
-        showMsg("A kamera vagy mikrofon nem engedélyezett – engedélyezd a böngészőben, majd indítsd újra az adást.");
+        showMsg("A kamera nem engedélyezett – engedélyezd a böngészőben vagy az app beállításaiban, majd indítsd újra az adást.");
+      }
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true);
+      } catch {
+        showMsg("A mikrofon nem engedélyezett – a nézők nem hallanak. Engedélyezd a mikrofont, majd indítsd újra az adást.");
       }
     }
+
+    // A böngésző néha blokkolja a hang lejátszását: ilyenkor gombot mutatunk.
+    try {
+      await room.startAudio();
+    } catch {}
+    document.getElementById("btn-audio")!.classList.toggle("hidden", room.canPlaybackAudio !== false);
   }
 
   function leave(disconnect = true) {
@@ -297,6 +322,7 @@ export const prerender = false;
     room = null;
     window.clearInterval(timerInterval);
     stageEl.classList.add("hidden");
+    document.getElementById("btn-audio")!.classList.add("hidden");
     videosEl.innerHTML = "";
     refreshList();
   }
@@ -308,6 +334,12 @@ export const prerender = false;
     join({ publish: true, battle: true }, "⚔️ Párbaj – várjuk az ellenfelet"),
   );
   document.getElementById("btn-leave")!.addEventListener("click", () => leave(true));
+  document.getElementById("btn-audio")!.addEventListener("click", async () => {
+    try {
+      await room?.startAudio();
+    } catch {}
+    document.getElementById("btn-audio")!.classList.toggle("hidden", room?.canPlaybackAudio !== false);
+  });
   document.getElementById("btn-timer")!.addEventListener("click", () => {
     const endsAt = Date.now() + 3 * 60 * 1000;
     sendData({ type: "timer", endsAt });

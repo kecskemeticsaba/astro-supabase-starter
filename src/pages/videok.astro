@@ -4,13 +4,13 @@ import EnvNotice from "../components/EnvNotice.astro";
 import PostCard from "../components/PostCard.astro";
 import PostForm from "../components/PostForm.astro";
 import LikeInit from "../components/LikeInit.astro";
-import { fetchPostsByMediaType } from "../utils/community";
+import { fetchPostsByMediaTypeOrLink } from "../utils/community";
 import { isSupabaseConfigured } from "../utils/database";
 
 export const prerender = false;
 
 const configured = isSupabaseConfigured();
-const posts = await fetchPostsByMediaType("video");
+const posts = await fetchPostsByMediaTypeOrLink("video", ["tiktok.com"]);
 ---
 
 <Layout title="Videók | VYBE">
@@ -18,19 +18,19 @@ const posts = await fetchPostsByMediaType("video");
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎬 Videók</h1>
   <p class="mb-6 text-purple-300/70">
-    A közösség videós bejegyzései, a legújabb elöl.
+    A közösség videói: feltöltött videók és TikTokról megosztott videók, a legújabb elöl.
   </p>
 
   <PostForm
     label="Új videós bejegyzés"
-    placeholder="Írj valamit a videódhoz…"
+    placeholder="Írj valamit, vagy illessz be egy TikTok-linket…"
     accept="video/*"
     fileLabel="Videófájl csatolása"
   />
 
   <div id="video-list">
     {configured && posts.length === 0 && (
-      <p class="text-purple-300/70">Még nincs videós bejegyzés. Töltsd fel te az elsőt!</p>
+      <p class="text-purple-300/70">Még nincs videó. Tölts fel egyet, vagy oszd meg az első TikTok-videót!</p>
     )}
     {posts.map((post) => <PostCard post={post} />)}
   </div>

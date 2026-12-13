@@ -162,6 +162,34 @@ export async function fetchPostsByMediaType(mediaType: 'video' | 'audio' | 'imag
   return (data ?? []) as unknown as PostWithAuthor[]
 }
 
+/**
+ * Média-bejegyzések feltöltött fájllal VAGY megosztott linkkel
+ * (pl. Zene: hangfájl vagy YouTube-link; Videók: videófájl vagy TikTok-link).
+ */
+export async function fetchPostsByMediaTypeOrLink(
+  mediaType: 'video' | 'audio',
+  linkDomains: string[],
+  limit = 50,
+): Promise<PostWithAuthor[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const conditions = [
+    `media_type.eq.${mediaType}`,
+    ...linkDomains.map((domain) => `content.ilike.*${domain}*`),
+  ]
+  const { data, error } = await supabase
+    .from('posts')
+    .select(POST_SELECT)
+    .or(conditions.join(','))
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) {
+    console.error('Média-bejegyzések betöltése nem sikerült:', error)
+    return []
+  }
+  return (data ?? []) as unknown as PostWithAuthor[]
+}
+
 /** Trendek: a legkedveltebb bejegyzések elöl. */
 export async function fetchTrendingPosts(limit = 50): Promise<PostWithAuthor[]> {
   const supabase = getSupabase()

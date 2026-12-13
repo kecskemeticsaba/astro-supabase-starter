@@ -996,6 +996,14 @@ export function initStories(): void {
           if (error) return showMsg('story-msg', `A törlés nem sikerült: ${error.message}`)
           window.location.reload()
         })
+        // Következő történet videóját előre betöltjük, hogy ne kelljen várni rá.
+        const upcoming = list[index + 1]
+        if (upcoming?.media_type === 'video') {
+          const pre = document.createElement('video')
+          pre.preload = 'auto'
+          pre.muted = true
+          pre.src = upcoming.media_url
+        }
         if (story.media_type === 'video') {
           const video = viewer.querySelector('video')
           video?.addEventListener('ended', next)

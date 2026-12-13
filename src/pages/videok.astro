@@ -56,7 +56,24 @@ const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
               ❤️
               <span class="like-count text-xs font-bold text-white">{post.likes_count ?? 0}</span>
             </button>
+            <button
+              type="button"
+              class="comment-toggle flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              data-post-id={post.id}
+              data-author-id={post.author_id}
+              aria-label="Kommentek"
+            >
+              💬
+              <span class="comment-count text-xs font-bold text-white">0</span>
+            </button>
           </div>
+          <section class="comment-box absolute inset-x-0 bottom-0 z-10 hidden max-h-[60%] overflow-y-auto rounded-t-2xl bg-[#1E1238]/97 p-4" data-post-id={post.id}>
+            <div class="comment-list flex flex-col gap-2"></div>
+            <form class="comment-form mt-3 flex gap-2" data-post-id={post.id} data-author-id={post.author_id}>
+              <input type="text" maxlength="500" placeholder="Írj kommentet…" class="comment-input min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+              <button type="submit" class="shrink-0 rounded-full bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500">Küldés</button>
+            </form>
+          </section>
         </section>
       ))}
     </div>

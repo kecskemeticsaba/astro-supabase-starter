@@ -5,9 +5,10 @@
 <p id="like-msg" class="mb-4 hidden text-sm"></p>
 
 <script>
-  import { initLikeButtons } from "../utils/community-client";
+  import { initLikeButtons, initComments } from "../utils/community-client";
   import { getSupabase } from "../utils/database";
   initLikeButtons();
+  initComments();
   void (async () => {
     const client = getSupabase();
     if (!client) return;

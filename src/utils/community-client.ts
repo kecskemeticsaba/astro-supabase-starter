@@ -1244,7 +1244,7 @@ export async function notify(
   client: SupabaseClient,
   actorId: string,
   userId: string,
-  type: 'follow' | 'like' | 'live',
+  type: 'follow' | 'like' | 'live' | 'comment',
   postId: string | null = null,
 ): Promise<void> {
   if (actorId === userId) return
@@ -1332,7 +1332,9 @@ export function initNotifications(): void {
         ? 'bekövetett téged 👥'
         : type === 'like'
           ? 'kedvelte a bejegyzésedet ❤️'
-          : 'élő adást indított 📡'
+          : type === 'comment'
+            ? 'kommentelt a bejegyzésedhez 💬'
+            : 'élő adást indított 📡'
     const linkFor = (type: string, username: string): string =>
       type === 'live' ? '/elo' : type === 'like' ? '/feed' : `/profile/${username}`
     list.innerHTML = rows
@@ -1361,5 +1363,119 @@ export function initNotifications(): void {
       .update({ read_at: new Date().toISOString() })
       .eq('user_id', userId)
       .is('read_at', null)
+  })()
+}
+
+/** Kommentek a bejegyzések alatt: számláló, lenyitható lista, írás, törlés. */
+export function initComments(): void {
+  const toggles = document.querySelectorAll<HTMLButtonElement>('.comment-toggle')
+  if (toggles.length === 0) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    const postIds = [...new Set([...toggles].map((t) => t.dataset.postId).filter(Boolean))] as string[]
+
+    const refreshCounts = async (): Promise<void> => {
+      const { data } = await client.from('comments').select('post_id').in('post_id', postIds)
+      const counts = new Map<string, number>()
+      for (const row of data ?? []) counts.set(row.post_id, (counts.get(row.post_id) ?? 0) + 1)
+      toggles.forEach((toggle) => {
+        const countEl = toggle.querySelector('.comment-count')
+        if (countEl && toggle.dataset.postId) {
+          countEl.textContent = String(counts.get(toggle.dataset.postId) ?? 0)
+        }
+      })
+    }
+    await refreshCounts()
+
+    const renderList = async (box: HTMLElement, postId: string): Promise<void> => {
+      const listEl = box.querySelector<HTMLElement>('.comment-list')
+      if (!listEl) return
+      listEl.innerHTML = '<p class="text-sm text-purple-300/70">Betöltés…</p>'
+      const { data } = await client
+        .from('comments')
+        .select('id, author_id, content, created_at')
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true })
+      const rows = data ?? []
+      if (rows.length === 0) {
+        listEl.innerHTML = '<p class="text-sm text-purple-300/70">Még nincs komment. Írd meg az elsőt!</p>'
+        return
+      }
+      const authorIds = [...new Set(rows.map((r) => r.author_id))]
+      const { data: authorRows } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .in('id', authorIds)
+      const authors = new Map<string, MemberProfile>()
+      for (const a of (authorRows ?? []) as MemberProfile[]) authors.set(a.id, a)
+      listEl.innerHTML = rows
+        .map((r) => {
+          const author = authors.get(r.author_id)
+          const name = author?.display_name || author?.username || 'Tag'
+          const when = new Date(r.created_at).toLocaleString('hu-HU', {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+          const avatar = author?.avatar_url
+            ? `<img src="${escapeHtml(author.avatar_url)}" alt="" class="h-8 w-8 shrink-0 rounded-full object-cover" />`
+            : '<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-950/80 text-sm">⚡</span>'
+          return `<div class="flex items-start gap-2">
+            ${avatar}
+            <div class="min-w-0 flex-1 rounded-xl bg-purple-950/60 px-3 py-2">
+              <p class="text-sm"><strong class="text-purple-200">${escapeHtml(name)}</strong> <span class="text-xs text-purple-300/50">${when}</span></p>
+              <p class="break-words text-sm text-purple-100">${escapeHtml(r.content)}</p>
+            </div>
+            ${r.author_id === userId ? `<button type="button" class="comment-delete shrink-0 text-sm text-red-300" data-comment-id="${r.id}" aria-label="Komment törlése">🗑</button>` : ''}
+          </div>`
+        })
+        .join('')
+      listEl.querySelectorAll<HTMLButtonElement>('.comment-delete').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!window.confirm('Biztosan törlöd a kommentedet?')) return
+          const { error } = await client.from('comments').delete().eq('id', btn.dataset.commentId ?? '')
+          if (error) return showMsg('like-msg', `A törlés nem sikerült: ${error.message}`)
+          await renderList(box, postId)
+          await refreshCounts()
+        })
+      })
+    }
+
+    toggles.forEach((toggle) => {
+      toggle.addEventListener('click', () => {
+        const postId = toggle.dataset.postId
+        const article = toggle.closest('article, section')
+        const box = article?.querySelector<HTMLElement>('.comment-box')
+        if (!postId || !box) return
+        const opening = box.classList.contains('hidden')
+        box.classList.toggle('hidden')
+        if (opening) void renderList(box, postId)
+      })
+    })
+
+    document.querySelectorAll<HTMLFormElement>('.comment-form').forEach((form) => {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        const postId = form.dataset.postId
+        const input = form.querySelector<HTMLInputElement>('.comment-input')
+        const content = input?.value.trim() ?? ''
+        if (!postId || !content) return
+        if (!userId) return showMsg('like-msg', 'A kommenteléshez jelentkezz be.')
+        await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
+        const { error } = await client
+          .from('comments')
+          .insert({ post_id: postId, author_id: userId, content })
+        if (error) return showMsg('like-msg', `A komment nem sikerült: ${error.message}`)
+        if (input) input.value = ''
+        const box = form.closest<HTMLElement>('.comment-box')
+        if (box) await renderList(box, postId)
+        await refreshCounts()
+        const authorId = form.dataset.authorId
+        if (authorId) void notify(client, userId, authorId, 'comment', postId)
+      })
+    })
   })()
 }

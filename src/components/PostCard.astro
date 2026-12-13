@@ -88,6 +88,14 @@ const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(post.content ??
     >
       ♥ <span class="like-count">{post.likes_count}</span> kedvelés
     </button>
+    <button
+      type="button"
+      class="comment-toggle rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400"
+      data-post-id={post.id}
+      data-author-id={post.author_id}
+    >
+      💬 <span class="comment-count">0</span> komment
+    </button>
     <a
       href={`/bejelentes?post=${post.id}`}
       class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm text-purple-300/80 hover:border-red-400"
@@ -95,4 +103,11 @@ const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(post.content ??
       Jelentés
     </a>
   </footer>
+  <section class="comment-box mt-3 hidden border-t border-purple-500/30 pt-3" data-post-id={post.id}>
+    <div class="comment-list flex flex-col gap-2"></div>
+    <form class="comment-form mt-3 flex gap-2" data-post-id={post.id} data-author-id={post.author_id}>
+      <input type="text" maxlength="500" placeholder="Írj kommentet…" class="comment-input min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+      <button type="submit" class="shrink-0 rounded-full bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500">Küldés</button>
+    </form>
+  </section>
 </article>

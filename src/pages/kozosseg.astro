@@ -20,6 +20,12 @@ const members = await fetchMembers();
 
   <p id="msg" class="mb-4 hidden text-sm"></p>
 
+  <section id="my-followers" class="mb-8 rounded-2xl border-2 border-fuchsia-500/60 bg-purple-900/40 p-4 shadow-[0_0_24px_rgba(217,70,239,0.35)]">
+    <h2 class="text-2xl font-black text-fuchsia-300">⭐ Követőim</h2>
+    <p class="text-purple-300/70">Betöltés…</p>
+  </section>
+
+  <h2 class="mb-4 text-2xl font-black text-purple-200">Összes tag</h2>
   <div id="member-list">
     {configured && members.length === 0 && (
       <p class="text-purple-300/70">Még nincs tag. Regisztrálj te elsőként!</p>
@@ -52,6 +58,7 @@ const members = await fetchMembers();
 </Layout>
 
 <script>
-  import { initFollowButtons } from "../utils/community-client";
+  import { initFollowButtons, initMyFollowers } from "../utils/community-client";
+  initMyFollowers();
   initFollowButtons();
 </script>

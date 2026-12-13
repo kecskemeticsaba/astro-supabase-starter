@@ -677,3 +677,118 @@ export function initOwnPoints(): void {
     box.innerHTML = `A te pontjaid: <strong class="text-2xl text-fuchsia-300">${points} pont</strong> <span class="text-purple-300/70">(helyezésed: ${rank}.)</span>`
   })()
 }
+
+type MemberProfile = {
+  id: string
+  username: string
+  display_name: string | null
+  avatar_url: string | null
+}
+
+/** Közösség oldal teteje: kiemelt „Követőim” rész névkeresővel.
+ *  A kölcsönös követőknél jelzi, hogy párbajozhatnak egymással. */
+export function initMyFollowers(): void {
+  const box = el<HTMLElement>('my-followers')
+  if (!box) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      box.innerHTML =
+        '<p class="text-purple-300/70">Jelentkezz be a <a href="/auth" class="font-bold text-purple-300 underline">belépés oldalon</a>, hogy lásd a követőidet.</p>'
+      return
+    }
+
+    const [followersRes, followingRes] = await Promise.all([
+      client.from('follows').select('follower_id').eq('following_id', userId),
+      client.from('follows').select('following_id').eq('follower_id', userId),
+    ])
+    const followerIds = (followersRes.data ?? []).map((r) => r.follower_id)
+    const followingIds = new Set((followingRes.data ?? []).map((r) => r.following_id))
+
+    let followers: MemberProfile[] = []
+    if (followerIds.length > 0) {
+      const { data } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .in('id', followerIds)
+      followers = (data ?? []) as MemberProfile[]
+      followers.sort((a, b) =>
+        (a.display_name || a.username).localeCompare(b.display_name || b.username, 'hu'),
+      )
+    }
+
+    const normalize = (s: string): string =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+    const render = (query: string): void => {
+      const q = normalize(query.trim())
+      const visible = followers.filter(
+        (f) =>
+          !q ||
+          normalize(f.display_name || '').includes(q) ||
+          normalize(f.username).includes(q),
+      )
+      const rows = visible
+        .map((f) => {
+          const mutual = followingIds.has(f.id)
+          const avatar = f.avatar_url
+            ? `<img src="${escapeHtml(f.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border border-fuchsia-400/60 object-cover" loading="lazy" />`
+            : '<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-fuchsia-400/60 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>'
+          return `<div class="flex items-center gap-3 rounded-xl border border-purple-500/30 bg-purple-950/50 p-3">
+            ${avatar}
+            <div class="min-w-0 flex-1">
+              <a href="/profile/${escapeHtml(f.username)}" class="font-bold text-purple-200 hover:underline">${escapeHtml(f.display_name || f.username)}</a>
+              <span class="ml-2 text-sm text-purple-300/60">@${escapeHtml(f.username)}</span>
+              ${mutual ? '<p class="text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
+            </div>
+            <button type="button" class="follow-back-btn ${mutual ? 'vybe-btn-ghost' : 'tesla-btn'} shrink-0" data-profile-id="${f.id}" data-following="${mutual ? 'true' : 'false'}">${mutual ? 'Követed ✓' : 'Visszakövetés'}</button>
+          </div>`
+        })
+        .join('')
+      const listEl = el<HTMLElement>('my-followers-list')
+      if (listEl) {
+        listEl.innerHTML =
+          followers.length === 0
+            ? '<p class="text-purple-300/70">Még nincs követőd. Hívd meg az ismerőseidet a VYBE-ra!</p>'
+            : visible.length === 0
+              ? '<p class="text-purple-300/70">Nincs ilyen nevű követőd.</p>'
+              : rows
+      }
+      listEl?.querySelectorAll<HTMLButtonElement>('.follow-back-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const targetId = btn.dataset.profileId
+          if (!targetId) return
+          if (btn.dataset.following === 'true') {
+            const { error } = await client
+              .from('follows')
+              .delete()
+              .eq('follower_id', userId)
+              .eq('following_id', targetId)
+            if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+            followingIds.delete(targetId)
+          } else {
+            const { error } = await client
+              .from('follows')
+              .insert({ follower_id: userId, following_id: targetId })
+            if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
+            followingIds.add(targetId)
+          }
+          render(el<HTMLInputElement>('follower-search')?.value ?? '')
+        })
+      })
+    }
+
+    box.innerHTML = `
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-2xl font-black text-fuchsia-300">⭐ Követőim (${followers.length})</h2>
+      </div>
+      <input id="follower-search" type="search" placeholder="🔍 Keresés név alapján…" class="mb-4 w-full rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-purple-100 placeholder:text-purple-300/50" />
+      <div id="my-followers-list" class="flex flex-col gap-3"></div>`
+    render('')
+    el<HTMLInputElement>('follower-search')?.addEventListener('input', (event) => {
+      render((event.target as HTMLInputElement).value)
+    })
+  })()
+}

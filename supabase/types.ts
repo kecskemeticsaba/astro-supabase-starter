@@ -264,6 +264,7 @@ export type Database = {
           media_url: string | null;
           media_type: string | null;
           thumbnail_url: string | null;
+          price: number | null;
         };
         Insert: {
           id?: string;
@@ -275,6 +276,7 @@ export type Database = {
           media_url?: string | null;
           media_type?: string | null;
           thumbnail_url?: string | null;
+          price?: number | null;
         };
         Update: {
           id?: string;
@@ -286,6 +288,7 @@ export type Database = {
           media_url?: string | null;
           media_type?: string | null;
           thumbnail_url?: string | null;
+          price?: number | null;
         };
         Relationships: [];
       };

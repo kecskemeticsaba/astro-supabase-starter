@@ -279,12 +279,15 @@ export function initPostForm(): void {
     }
 
     const fallback = mediaType === 'audio' ? '🎵 Hangbejegyzés' : mediaType === 'video' ? '🎬 Videó' : mediaType === 'image' ? '🖼️ Kép' : ''
+    const priceRaw = el<HTMLInputElement>('post-price')?.value.trim() ?? ''
+    const price = priceRaw ? Number.parseInt(priceRaw, 10) : null
     const { error } = await client.from('posts').insert({
       author_id: userId,
       content: content || fallback,
       group_id: groupId,
       media_url: mediaUrl,
       media_type: mediaType,
+      price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
     })
     if (error) return showMsg('msg', `Nem sikerült közzétenni: ${error.message}`)
     window.location.reload()

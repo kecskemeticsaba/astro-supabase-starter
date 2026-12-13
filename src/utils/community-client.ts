@@ -817,7 +817,7 @@ export function initStories(): void {
       .select('id, user_id, media_url, media_type, caption, created_at')
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: true })
-    const stories = (storyRows ?? []) as Story[]
+    const stories = (storyRows ?? []) as unknown as Story[]
 
     const userIds = [...new Set(stories.map((s) => s.user_id))]
     const profiles = new Map<string, MemberProfile>()

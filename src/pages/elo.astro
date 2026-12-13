@@ -7,24 +7,362 @@ export const prerender = false;
 <Layout title="Élő adás | VYBE">
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">📡 Élő adás</h1>
   <p class="mb-6 text-purple-300/70">
-    Az élő közvetítés hamarosan érkezik a VYBE-re.
+    Indíts élő adást, vagy párbajozz egy másik közvetítővel – a nézők pontokkal és ajándékokkal támogathatnak.
   </p>
 
-  <div class="tesla-card">
-    <p class="mb-3 text-lg">
-      Őszintén: az élő adás még <strong>nem működik</strong>. Ehhez egy külön
-      streaming szolgáltatásra van szükség, amely a videót valós időben
-      továbbítja a nézőknek — ennek a bekötésén dolgozunk.
-    </p>
-    <p class="mb-3 text-purple-200/80">
-      Amíg elkészül, a videóidat a <a href="/videok" class="font-bold text-purple-300 underline">Videók</a>
-      oldalon oszthatod meg, a zenéidet pedig a <a href="/zene" class="font-bold text-purple-300 underline">Zene</a>
-      oldalon. A közösséggel a <a href="/feed" class="font-bold text-purple-300 underline">hírfolyamban</a>
-      és a <a href="/groups" class="font-bold text-purple-300 underline">csoportokban</a> tudsz kapcsolatot tartani.
-    </p>
-    <p class="text-purple-200/80">
-      Amint az élő adás valóban elindul, itt fogod megtalálni — addig nem
-      teszünk ide olyan gombot, ami nem csinál semmit.
-    </p>
+  <div class="mb-6 flex flex-wrap gap-3">
+    <button id="btn-start-live" class="rounded-full bg-purple-600 px-5 py-2 font-bold text-white shadow-[0_0_18px_rgba(168,85,247,0.7)] hover:bg-purple-500">
+      📡 Élő adás indítása
+    </button>
+    <button id="btn-start-battle" class="rounded-full bg-fuchsia-600 px-5 py-2 font-bold text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500">
+      ⚔️ Párbaj indítása
+    </button>
+  </div>
+
+  <p id="elo-msg" class="mb-4 hidden rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 text-purple-200"></p>
+
+  <section id="stage" class="mb-8 hidden">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <p id="stage-title" class="text-lg font-bold text-purple-200"></p>
+      <p class="text-sm text-purple-300/70">👁 <span id="viewer-count">0</span> néző</p>
+    </div>
+
+    <div id="battle-bar" class="mb-3 hidden rounded-xl border border-fuchsia-500/50 bg-purple-950/70 p-3">
+      <div class="flex items-center justify-between gap-2 text-center">
+        <div class="flex-1">
+          <p id="score-name-a" class="font-bold text-purple-200">–</p>
+          <p id="score-a" class="text-3xl font-black text-fuchsia-300">0</p>
+        </div>
+        <div>
+          <p class="text-sm text-purple-300/70">⏱</p>
+          <p id="battle-timer" class="text-2xl font-black text-purple-100">3:00</p>
+        </div>
+        <div class="flex-1">
+          <p id="score-name-b" class="font-bold text-purple-200">–</p>
+          <p id="score-b" class="text-3xl font-black text-fuchsia-300">0</p>
+        </div>
+      </div>
+      <p id="battle-result" class="mt-2 hidden text-center text-lg font-black text-yellow-300"></p>
+      <div class="mt-3 flex flex-wrap justify-center gap-2">
+        <button id="btn-timer" class="hidden rounded-full border border-fuchsia-400/70 px-4 py-1 text-sm font-bold text-fuchsia-200 hover:bg-fuchsia-600/30">⏱ Párbaj indítása (3 perc)</button>
+      </div>
+      <div id="gift-buttons" class="mt-3 flex flex-wrap justify-center gap-2"></div>
+    </div>
+
+    <div id="videos" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+
+    <div class="tesla-card mt-4">
+      <p class="mb-2 font-bold text-purple-200">💬 Csevegés</p>
+      <div id="chat-messages" class="mb-3 max-h-56 space-y-1 overflow-y-auto text-sm"></div>
+      <form id="chat-form" class="flex gap-2">
+        <input id="chat-input" type="text" maxlength="200" placeholder="Írj üzenetet…" class="flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-purple-100 placeholder:text-purple-300/50" />
+        <button type="submit" class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Küldés</button>
+      </form>
+    </div>
+
+    <button id="btn-leave" class="mt-4 rounded-full border border-red-400/70 px-5 py-2 font-bold text-red-300 hover:bg-red-600/20">
+      ⏹ Kilépés az adásból
+    </button>
+  </section>
+
+  <h2 class="mb-3 text-2xl font-black text-purple-200">Most élőben</h2>
+  <div id="live-list" class="space-y-3">
+    <p class="text-purple-300/70">Betöltés…</p>
   </div>
 </Layout>
+
+<script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+<script>
+  import { getSupabase } from "../utils/database";
+
+  const LK = (window as any).LivekitClient;
+  const msgEl = document.getElementById("elo-msg")!;
+  const stageEl = document.getElementById("stage")!;
+  const videosEl = document.getElementById("videos")!;
+  const chatEl = document.getElementById("chat-messages")!;
+  const listEl = document.getElementById("live-list")!;
+
+  let room: any = null;
+  let myIdentity = "";
+  let myName = "";
+  let isBattle = false;
+  let isHost = false;
+  const scores = new Map<string, number>();
+  const publisherNames = new Map<string, string>();
+  let timerInterval: number | undefined;
+
+  function showMsg(text: string) {
+    msgEl.textContent = text;
+    msgEl.classList.remove("hidden");
+  }
+  function hideMsg() {
+    msgEl.classList.add("hidden");
+  }
+  function escapeHtml(text: string) {
+    return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  }
+
+  async function fetchToken(body: Record<string, unknown>) {
+    const supabase = getSupabase();
+    const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+    if (!data.session) {
+      showMsg("Az élő adáshoz jelentkezz be előbb a Belépés oldalon.");
+      return null;
+    }
+    const res = await fetch("/api/livekit-token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session.access_token}`,
+      },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showMsg(json.error ?? "Nem sikerült csatlakozni az élő adáshoz.");
+      return null;
+    }
+    return json;
+  }
+
+  function addChat(name: string, text: string) {
+    const p = document.createElement("p");
+    p.innerHTML = `<span class="font-bold text-purple-300">${escapeHtml(name)}:</span> ${escapeHtml(text)}`;
+    chatEl.appendChild(p);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function sendData(payload: Record<string, unknown>) {
+    if (!room) return;
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    room.localParticipant.publishData(bytes, { reliable: true });
+  }
+
+  function updateViewerCount() {
+    if (!room) return;
+    document.getElementById("viewer-count")!.textContent = String(room.remoteParticipants.size + 1);
+  }
+
+  function refreshBattleBar() {
+    if (!isBattle) return;
+    const ids = [...publisherNames.keys()];
+    const [a, b] = ids;
+    document.getElementById("score-name-a")!.textContent = a ? publisherNames.get(a)! : "Várakozás…";
+    document.getElementById("score-name-b")!.textContent = b ? publisherNames.get(b)! : "Várakozás ellenfélre…";
+    document.getElementById("score-a")!.textContent = String(a ? scores.get(a) ?? 0 : 0);
+    document.getElementById("score-b")!.textContent = String(b ? scores.get(b) ?? 0 : 0);
+    const giftEl = document.getElementById("gift-buttons")!;
+    giftEl.innerHTML = "";
+    for (const id of ids) {
+      const name = publisherNames.get(id)!;
+      for (const [label, points] of [["⚡ +1", 1], ["🎁 +10", 10], ["👑 +100", 100]] as const) {
+        const btn = document.createElement("button");
+        btn.className = "rounded-full border border-purple-400/60 px-3 py-1 text-sm font-bold text-purple-100 hover:bg-purple-600/40";
+        btn.textContent = `${label} ${name}`;
+        btn.onclick = () => {
+          if (points >= 100 && !confirm(`Nagy ajándék: ${points} pont ${name} részére. Biztosan elküldöd?`)) return;
+          scores.set(id, (scores.get(id) ?? 0) + points);
+          sendData({ type: "score", side: id, points });
+          refreshBattleBar();
+        };
+        giftEl.appendChild(btn);
+      }
+    }
+  }
+
+  function startTimer(endsAt: number) {
+    const timerEl = document.getElementById("battle-timer")!;
+    const resultEl = document.getElementById("battle-result")!;
+    resultEl.classList.add("hidden");
+    window.clearInterval(timerInterval);
+    timerInterval = window.setInterval(() => {
+      const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+      timerEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      if (left <= 0) {
+        window.clearInterval(timerInterval);
+        const ids = [...publisherNames.keys()];
+        if (ids.length >= 2) {
+          const [a, b] = ids;
+          const sa = scores.get(a) ?? 0;
+          const sb = scores.get(b) ?? 0;
+          resultEl.textContent =
+            sa === sb
+              ? "🤝 Döntetlen!"
+              : `🏆 Győztes: ${publisherNames.get(sa > sb ? a : b)} (${Math.max(sa, sb)} pont)`;
+          resultEl.classList.remove("hidden");
+        }
+      }
+    }, 500);
+  }
+
+  function attachVideo(track: any, identity: string, name: string, muted: boolean) {
+    removeVideo(identity);
+    const wrap = document.createElement("div");
+    wrap.id = `video-${identity}`;
+    wrap.className = "relative overflow-hidden rounded-xl border border-purple-500/40 bg-black";
+    const el = track.attach();
+    el.className = "aspect-video w-full object-cover";
+    if (muted) el.muted = true;
+    const label = document.createElement("p");
+    label.className = "absolute bottom-2 left-2 rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white";
+    label.textContent = `🔴 ${name}`;
+    wrap.append(el, label);
+    videosEl.appendChild(wrap);
+  }
+  function removeVideo(identity: string) {
+    document.getElementById(`video-${identity}`)?.remove();
+  }
+
+  async function join(body: Record<string, unknown>, title: string) {
+    hideMsg();
+    if (!LK) {
+      showMsg("Az élő lejátszó nem töltődött be, frissítsd az oldalt.");
+      return;
+    }
+    const info = await fetchToken(body);
+    if (!info) return;
+    myIdentity = info.identity;
+    myName = info.name;
+    isBattle = info.room.startsWith("parbaj-");
+    isHost = info.publish && (body.battle === true || !body.room);
+    scores.clear();
+    publisherNames.clear();
+    if (info.publish) publisherNames.set(myIdentity, myName);
+
+    room = new LK.Room({ adaptiveStream: true, dynacast: true });
+    room
+      .on(LK.RoomEvent.TrackSubscribed, (track: any, _pub: any, participant: any) => {
+        if (track.kind === "video") {
+          publisherNames.set(participant.identity, participant.name || participant.identity);
+          attachVideo(track, participant.identity, participant.name || participant.identity, false);
+          refreshBattleBar();
+        } else if (track.kind === "audio") {
+          document.body.appendChild(track.attach());
+        }
+      })
+      .on(LK.RoomEvent.TrackUnsubscribed, (track: any, _pub: any, participant: any) => {
+        track.detach().forEach((el: HTMLElement) => el.remove());
+        if (track.kind === "video") removeVideo(participant.identity);
+      })
+      .on(LK.RoomEvent.ParticipantConnected, () => updateViewerCount())
+      .on(LK.RoomEvent.ParticipantDisconnected, (participant: any) => {
+        removeVideo(participant.identity);
+        updateViewerCount();
+      })
+      .on(LK.RoomEvent.DataReceived, (payload: Uint8Array, participant: any) => {
+        try {
+          const data = JSON.parse(new TextDecoder().decode(payload));
+          if (data.type === "chat") addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "");
+          if (data.type === "score" && typeof data.side === "string") {
+            scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
+            refreshBattleBar();
+          }
+          if (data.type === "timer" && typeof data.endsAt === "number") startTimer(data.endsAt);
+        } catch {}
+      })
+      .on(LK.RoomEvent.Disconnected, () => leave(false));
+
+    try {
+      await room.connect(info.url, info.token);
+    } catch {
+      showMsg("Nem sikerült csatlakozni az élő adáshoz. Próbáld újra.");
+      room = null;
+      return;
+    }
+
+    stageEl.classList.remove("hidden");
+    document.getElementById("stage-title")!.textContent = title;
+    document.getElementById("battle-bar")!.classList.toggle("hidden", !isBattle);
+    document.getElementById("btn-timer")!.classList.toggle("hidden", !(isBattle && isHost));
+    chatEl.innerHTML = "";
+    videosEl.innerHTML = "";
+    updateViewerCount();
+    refreshBattleBar();
+    stageEl.scrollIntoView({ behavior: "smooth" });
+
+    if (info.publish) {
+      try {
+        await room.localParticipant.enableCameraAndMicrophone();
+        const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
+        if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
+      } catch {
+        showMsg("A kamera vagy mikrofon nem engedélyezett – engedélyezd a böngészőben, majd indítsd újra az adást.");
+      }
+    }
+  }
+
+  function leave(disconnect = true) {
+    if (room && disconnect) room.disconnect();
+    room = null;
+    window.clearInterval(timerInterval);
+    stageEl.classList.add("hidden");
+    videosEl.innerHTML = "";
+    refreshList();
+  }
+
+  document.getElementById("btn-start-live")!.addEventListener("click", () =>
+    join({ publish: true }, "📡 A te élő adásod"),
+  );
+  document.getElementById("btn-start-battle")!.addEventListener("click", () =>
+    join({ publish: true, battle: true }, "⚔️ Párbaj – várjuk az ellenfelet"),
+  );
+  document.getElementById("btn-leave")!.addEventListener("click", () => leave(true));
+  document.getElementById("btn-timer")!.addEventListener("click", () => {
+    const endsAt = Date.now() + 3 * 60 * 1000;
+    sendData({ type: "timer", endsAt });
+    startTimer(endsAt);
+  });
+  document.getElementById("chat-form")!.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("chat-input") as HTMLInputElement;
+    const text = input.value.trim();
+    if (!text || !room) return;
+    sendData({ type: "chat", name: myName, text });
+    addChat(myName, text);
+    input.value = "";
+  });
+
+  async function refreshList() {
+    try {
+      const res = await fetch("/api/live-rooms");
+      const json = await res.json().catch(() => ({ rooms: [] }));
+      const rooms = json.rooms ?? [];
+      if (!res.ok) {
+        listEl.innerHTML = `<p class="text-purple-300/70">${escapeHtml(json.error ?? "Az élő adás még nincs beállítva.")}</p>`;
+        return;
+      }
+      if (rooms.length === 0) {
+        listEl.innerHTML = `<p class="text-purple-300/70">Most senki nincs élőben. Indítsd el te az első adást!</p>`;
+        return;
+      }
+      listEl.innerHTML = "";
+      for (const r of rooms) {
+        const card = document.createElement("div");
+        card.className = "tesla-card flex flex-wrap items-center justify-between gap-3";
+        card.innerHTML = `
+          <div>
+            <p class="font-bold text-purple-100">${r.kind === "parbaj" ? "⚔️ PÁRBAJ" : "🔴 ÉLŐ"} – ${escapeHtml(r.host)}</p>
+            <p class="text-sm text-purple-300/70">👁 ${r.participants} résztvevő</p>
+          </div>
+          <div class="flex gap-2">
+            <button data-watch class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Nézem</button>
+            ${r.kind === "parbaj" ? `<button data-join class="rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white hover:bg-fuchsia-500">Csatlakozom közvetítőként</button>` : ""}
+          </div>`;
+        card.querySelector("[data-watch]")!.addEventListener("click", () =>
+          join({ room: r.room, publish: false }, `${r.kind === "parbaj" ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${r.host}`),
+        );
+        card.querySelector("[data-join]")?.addEventListener("click", () =>
+          join({ room: r.room, publish: true }, `⚔️ Párbaj – ${r.host} ellen`),
+        );
+        listEl.appendChild(card);
+      }
+    } catch {
+      listEl.innerHTML = `<p class="text-purple-300/70">A lista nem tölthető be most.</p>`;
+    }
+  }
+
+  refreshList();
+  window.setInterval(() => {
+    if (!room) refreshList();
+  }, 15000);
+</script>

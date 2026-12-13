@@ -270,7 +270,7 @@ export function initPostForm(): void {
       showMsg('msg', 'Feltöltöm a fájlt…', true)
       const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
       const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
-      const { error: uploadError } = await client.storage.from('post-media').upload(path, file, { contentType: file.type })
+      const { error: uploadError } = await client.storage.from('post-media').upload(path, file, { contentType: file.type, cacheControl: '604800' })
       if (uploadError) {
         return showMsg('msg', `A fájl feltöltése nem sikerült: ${uploadError.message}`)
       }
@@ -906,13 +906,20 @@ export function initStories(): void {
       if (!mediaType) return showMsg('story-msg', 'Történetbe csak kép vagy videó tehető.')
       if (file.size > 50 * 1024 * 1024) return showMsg('story-msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
       const caption = el<HTMLInputElement>('story-caption')?.value.trim() || null
-      showMsg('story-msg', 'Feltöltöm a történetet…', true)
+      const sizeMb = Math.round(file.size / 1024 / 1024)
+      showMsg(
+        'story-msg',
+        sizeMb >= 5
+          ? `Feltöltöm a történetet… (${sizeMb} MB – nagy videónál ez eltarthat egy ideig, és lassabban is töltődik be nézéskor.)`
+          : 'Feltöltöm a történetet…',
+        true,
+      )
       await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
       const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
       const path = `${userId}/story-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
       const { error: uploadError } = await client.storage
         .from('post-media')
-        .upload(path, file, { contentType: file.type })
+        .upload(path, file, { contentType: file.type, cacheControl: '86400' })
       if (uploadError) return showMsg('story-msg', `A feltöltés nem sikerült: ${uploadError.message}`)
       const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
       const { error } = await client.from('stories').insert({
@@ -962,6 +969,7 @@ export function initStories(): void {
             </div>
             <div id="story-media" class="relative overflow-hidden rounded-2xl bg-black">
               ${media}
+              ${story.media_type === 'video' ? '<div id="story-loading" class="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-black/70 px-3 py-1 text-sm font-bold text-white">⏳ Betöltés…</div>' : ''}
               <button type="button" id="story-prev" class="absolute inset-y-0 left-0 w-1/3" aria-label="Előző"></button>
               <button type="button" id="story-next" class="absolute inset-y-0 right-0 w-1/3" aria-label="Következő"></button>
             </div>
@@ -996,17 +1004,41 @@ export function initStories(): void {
           if (error) return showMsg('story-msg', `A törlés nem sikerült: ${error.message}`)
           window.location.reload()
         })
-        // Következő történet videóját előre betöltjük, hogy ne kelljen várni rá.
-        const upcoming = list[index + 1]
-        if (upcoming?.media_type === 'video') {
-          const pre = document.createElement('video')
-          pre.preload = 'auto'
-          pre.muted = true
-          pre.src = upcoming.media_url
+        // Következő történetet előre betöltjük, de csak miután az aktuális
+        // már elindult – különben a két letöltés egymást lassítja.
+        // Adatspórolásnál / nagyon lassú hálózaton kihagyjuk.
+        let preloaded: HTMLVideoElement | HTMLImageElement | undefined
+        const preloadUpcoming = (): void => {
+          const upcoming = list[index + 1]
+          if (!upcoming || preloaded) return
+          const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+          if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') return
+          if (upcoming.media_type === 'video') {
+            const pre = document.createElement('video')
+            pre.preload = 'auto'
+            pre.muted = true
+            pre.src = upcoming.media_url
+            preloaded = pre
+          } else {
+            const img = new Image()
+            img.src = upcoming.media_url
+            preloaded = img
+          }
         }
         if (story.media_type === 'video') {
           const video = viewer.querySelector('video')
+          const loading = el<HTMLElement>('story-loading')
           video?.addEventListener('ended', next)
+          video?.addEventListener('waiting', () => loading?.classList.remove('hidden'))
+          video?.addEventListener('canplay', () => {
+            loading?.classList.add('hidden')
+            preloadUpcoming()
+          })
+          video?.addEventListener('progress', () => {
+            if (!video || !loading || !video.duration || video.buffered.length === 0) return
+            const pct = Math.min(100, Math.round((video.buffered.end(video.buffered.length - 1) / video.duration) * 100))
+            if (pct < 100) loading.textContent = `⏳ Betöltés… ${pct}%`
+          })
           if (video) {
             video.play().catch(() => {
               video.muted = true
@@ -1015,6 +1047,7 @@ export function initStories(): void {
           }
           timer = window.setTimeout(next, 60000)
         } else {
+          window.setTimeout(preloadUpcoming, 1000)
           timer = window.setTimeout(next, 5000)
         }
       }

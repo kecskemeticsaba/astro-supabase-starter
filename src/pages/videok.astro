@@ -11,15 +11,59 @@ export const prerender = false;
 
 const configured = isSupabaseConfigured();
 const posts = await fetchPostsByMediaTypeOrLink("video", ["tiktok.com"]);
+const uploaded = posts.filter((p) => p.media_type === "video" && p.media_url);
+const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
 ---
 
 <Layout title="Videók | VYBE">
   <EnvNotice />
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎬 Videók</h1>
-  <p class="mb-6 text-purple-300/70">
-    A közösség videói: feltöltött videók és TikTokról megosztott videók, a legújabb elöl.
+  <p class="mb-4 text-purple-300/70">
+    Lapozz felfelé a videók között! Koppints a videóra a hanghoz.
   </p>
+
+  {uploaded.length > 0 ? (
+    <div id="video-feed" class="mb-8 h-[76dvh] snap-y snap-mandatory overflow-y-auto rounded-2xl border border-purple-500/40 bg-black">
+      {uploaded.map((post) => (
+        <section class="relative h-full snap-start snap-always">
+          <video
+            class="feed-video h-full w-full object-contain"
+            src={post.media_url ?? undefined}
+            loop
+            muted
+            playsinline
+            preload="metadata"
+          ></video>
+          <span class="sound-badge pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-1 text-sm">🔇</span>
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-10">
+            <a href={`/profile/${post.author?.username ?? ""}`} class="font-black text-white hover:underline">
+              @{post.author?.username ?? "tag"}
+            </a>
+            {post.content && post.content !== "🎬 Videó" && (
+              <p class="mt-1 break-words text-sm text-white/90">{post.content}</p>
+            )}
+          </div>
+          <div class="absolute bottom-20 right-3 flex flex-col items-center gap-3">
+            <button
+              type="button"
+              class="like-btn flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              data-post-id={post.id}
+              data-liked="false"
+              aria-label="Kedvelés"
+            >
+              ❤️
+              <span class="like-count text-xs font-bold text-white">{post.likes_count ?? 0}</span>
+            </button>
+          </div>
+        </section>
+      ))}
+    </div>
+  ) : (
+    <p class="mb-8 text-purple-300/70">
+      Még nincs feltöltött videó. Tölts fel egyet, és itt fog megjelenni a videófolyamban!
+    </p>
+  )}
 
   <PostForm
     label="Új videós bejegyzés"
@@ -28,17 +72,20 @@ const posts = await fetchPostsByMediaTypeOrLink("video", ["tiktok.com"]);
     fileLabel="Videófájl csatolása"
   />
 
-  <div id="video-list">
-    {configured && posts.length === 0 && (
-      <p class="text-purple-300/70">Még nincs videó. Tölts fel egyet, vagy oszd meg az első TikTok-videót!</p>
-    )}
-    {posts.map((post) => <PostCard post={post} />)}
-  </div>
+  {shared.length > 0 && (
+    <>
+      <h2 class="mb-4 text-2xl font-black text-purple-200">TikTokról megosztva</h2>
+      <div id="video-list">
+        {shared.map((post) => <PostCard post={post} />)}
+      </div>
+    </>
+  )}
 
   <LikeInit />
 </Layout>
 
 <script>
-  import { initPostForm } from "../utils/community-client";
+  import { initPostForm, initVideoFeed } from "../utils/community-client";
+  initVideoFeed();
   initPostForm();
 </script>

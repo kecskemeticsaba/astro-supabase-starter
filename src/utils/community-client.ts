@@ -1194,3 +1194,42 @@ export async function compressMedia(
   if (file.type.startsWith('video/')) return compressVideo(file, onProgress)
   return file
 }
+
+/** Videók oldal: TikTok-stílusú függőleges videófolyam.
+ *  A látható videó magától indul (némán), koppintásra hang ki/be. */
+export function initVideoFeed(): void {
+  const feed = el<HTMLElement>('video-feed')
+  if (!feed) return
+  const videos = feed.querySelectorAll<HTMLVideoElement>('video.feed-video')
+  if (videos.length === 0) return
+  let soundOn = false
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const video = entry.target as HTMLVideoElement
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          video.muted = !soundOn
+          void video.play().catch(() => {
+            video.muted = true
+            void video.play().catch(() => undefined)
+          })
+        } else {
+          video.pause()
+        }
+      }
+    },
+    { root: feed, threshold: [0.6] },
+  )
+  videos.forEach((video) => {
+    observer.observe(video)
+    video.addEventListener('click', () => {
+      soundOn = !soundOn
+      videos.forEach((v) => {
+        v.muted = !soundOn
+      })
+      const badge = video.parentElement?.querySelector('.sound-badge')
+      if (badge) badge.textContent = soundOn ? '🔊' : '🔇'
+      if (video.paused) void video.play().catch(() => undefined)
+    })
+  })
+}

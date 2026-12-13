@@ -212,7 +212,7 @@ export const prerender = false;
     wrap.id = `video-${identity}`;
     wrap.className = "relative overflow-hidden rounded-xl border border-purple-500/40 bg-black";
     const el = track.attach();
-    el.className = "aspect-video w-full object-cover";
+    el.className = isBattle ? "aspect-[3/4] w-full object-cover" : "aspect-video w-full object-cover";
     if (muted) el.muted = true;
     const label = document.createElement("p");
     label.className = "absolute bottom-2 left-2 rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white";
@@ -237,6 +237,7 @@ export const prerender = false;
     isBattle = info.room.startsWith("parbaj-");
     isHost = info.publish && (body.battle === true || !body.room);
     scores.clear();
+    videosEl.className = isBattle ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3";
     publisherNames.clear();
     if (info.publish) publisherNames.set(myIdentity, myName);
 

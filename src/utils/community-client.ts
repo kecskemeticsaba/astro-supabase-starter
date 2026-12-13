@@ -316,6 +316,8 @@ export function initLikeButtons(): void {
         const { error } = await client.from('post_likes').insert({ post_id: postId, user_id: userId })
         if (error) return showMsg(likeMsgId, `Nem sikerült: ${error.message}`)
         btn.dataset.liked = 'true'
+        const authorId = btn.dataset.authorId || btn.closest<HTMLElement>('[data-author-id]')?.dataset.authorId
+        if (authorId) void notify(client, userId, authorId, 'like', postId)
         if (countEl) countEl.textContent = String(Number(countEl.textContent || '0') + 1)
       }
       btn.classList.toggle('text-red-400', btn.dataset.liked === 'true')
@@ -344,6 +346,7 @@ export function initFollowButton(): void {
       const { error } = await client.from('follows').insert({ follower_id: userId, following_id: targetId })
       if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
       btn.dataset.following = 'true'
+      void notify(client, userId, targetId, 'follow')
       btn.textContent = 'Követed ✓'
     }
     window.location.reload()
@@ -653,6 +656,7 @@ export function initFollowButtons(): void {
         const { error } = await client.from('follows').insert({ follower_id: userId, following_id: targetId })
         if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
         setState(btn, true)
+        void notify(client, userId, targetId, 'follow')
       }
     })
   })
@@ -775,6 +779,7 @@ export function initMyFollowers(): void {
               .insert({ follower_id: userId, following_id: targetId })
             if (error) return showMsg('msg', `Nem sikerült: ${error.message}`)
             followingIds.add(targetId)
+            void notify(client, userId, targetId, 'follow')
           }
           render(el<HTMLInputElement>('follower-search')?.value ?? '')
         })
@@ -1232,4 +1237,129 @@ export function initVideoFeed(): void {
       if (video.paused) void video.play().catch(() => undefined)
     })
   })
+}
+
+/** Értesítés küldése egy felhasználónak (követés/kedvelés/élő). */
+export async function notify(
+  client: SupabaseClient,
+  actorId: string,
+  userId: string,
+  type: 'follow' | 'like' | 'live',
+  postId: string | null = null,
+): Promise<void> {
+  if (actorId === userId) return
+  await client.from('notifications').insert({
+    user_id: userId,
+    actor_id: actorId,
+    type,
+    post_id: postId,
+  })
+}
+
+/** Élő indításakor minden követő értesítést kap. */
+export async function notifyFollowersLive(): Promise<void> {
+  const client = getSupabase()
+  if (!client) return
+  const userId = await currentUserId(client)
+  if (!userId) return
+  const { data } = await client.from('follows').select('follower_id').eq('following_id', userId)
+  const rows = (data ?? []).map((r) => ({
+    user_id: r.follower_id,
+    actor_id: userId,
+    type: 'live',
+    post_id: null,
+  }))
+  if (rows.length > 0) await client.from('notifications').insert(rows)
+}
+
+/** Fejléc + alsó menü: olvasatlan értesítések száma a 🔔 jelvényen. */
+export function initNotificationBadge(): void {
+  const badges = document.querySelectorAll<HTMLElement>('.notif-badge')
+  if (badges.length === 0) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return
+    const { count } = await client
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .is('read_at', null)
+    if (count && count > 0) {
+      badges.forEach((badge) => {
+        badge.textContent = count > 99 ? '99+' : String(count)
+        badge.classList.remove('hidden')
+      })
+    }
+  })()
+}
+
+/** Értesítések oldal: lista + olvasottnak jelölés. */
+export function initNotifications(): void {
+  const list = el<HTMLElement>('notifications-list')
+  if (!list) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      list.innerHTML =
+        '<p class="text-purple-300/70">Jelentkezz be a <a href="/auth" class="font-bold text-purple-300 underline">belépés oldalon</a> az értesítéseidhez.</p>'
+      return
+    }
+    const { data } = await client
+      .from('notifications')
+      .select('id, actor_id, type, post_id, created_at, read_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50)
+    const rows = data ?? []
+    if (rows.length === 0) {
+      list.innerHTML =
+        '<p class="text-purple-300/70">Még nincs értesítésed. Amikor valaki bekövet, kedveli a bejegyzésed vagy élőt indít, itt fogod látni.</p>'
+      return
+    }
+    const actorIds = [...new Set(rows.map((r) => r.actor_id))]
+    const { data: actorRows } = await client
+      .from('profiles')
+      .select('id, username, display_name, avatar_url')
+      .in('id', actorIds)
+    const actors = new Map<string, MemberProfile>()
+    for (const a of (actorRows ?? []) as MemberProfile[]) actors.set(a.id, a)
+    const textFor = (type: string): string =>
+      type === 'follow'
+        ? 'bekövetett téged 👥'
+        : type === 'like'
+          ? 'kedvelte a bejegyzésedet ❤️'
+          : 'élő adást indított 📡'
+    const linkFor = (type: string, username: string): string =>
+      type === 'live' ? '/elo' : type === 'like' ? '/feed' : `/profile/${username}`
+    list.innerHTML = rows
+      .map((r) => {
+        const actor = actors.get(r.actor_id)
+        const name = actor?.display_name || actor?.username || 'Egy tag'
+        const username = actor?.username ?? ''
+        const when = new Date(r.created_at).toLocaleString('hu-HU', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+        const avatar = actor?.avatar_url
+          ? `<img src="${escapeHtml(actor.avatar_url)}" alt="" class="h-11 w-11 shrink-0 rounded-full object-cover" />`
+          : '<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-950/80 text-lg">⚡</span>'
+        return `<a href="${linkFor(r.type, username)}" class="flex items-center gap-3 rounded-xl border ${r.read_at ? 'border-purple-500/30' : 'border-fuchsia-400/70 bg-purple-900/50'} p-3 hover:bg-purple-900/60">
+          ${avatar}
+          <span class="min-w-0 flex-1 text-purple-100"><strong>${escapeHtml(name)}</strong> ${textFor(r.type)}<span class="block text-xs text-purple-300/60">${when}</span></span>
+          ${r.read_at ? '' : '<span class="h-2.5 w-2.5 shrink-0 rounded-full bg-fuchsia-400"></span>'}
+        </a>`
+      })
+      .join('')
+    await client
+      .from('notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .is('read_at', null)
+  })()
 }

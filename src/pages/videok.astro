@@ -49,6 +49,7 @@ const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
               type="button"
               class="like-btn flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
               data-post-id={post.id}
+              data-author-id={post.author_id}
               data-liked="false"
               aria-label="Kedvelés"
             >

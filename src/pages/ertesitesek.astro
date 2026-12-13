@@ -1,0 +1,24 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Értesítések | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🔔 Értesítések</h1>
+  <p class="mb-6 text-purple-300/70">
+    Aki bekövet, kedveli a bejegyzésed, vagy élőt indít – itt látod.
+  </p>
+
+  <div id="notifications-list" class="flex flex-col gap-3">
+    <p class="text-purple-300/70">Betöltés…</p>
+  </div>
+</Layout>
+
+<script>
+  import { initNotifications } from "../utils/community-client";
+  initNotifications();
+</script>

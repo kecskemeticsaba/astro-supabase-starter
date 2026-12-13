@@ -78,6 +78,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
+  import { notifyFollowersLive } from "../utils/community-client";
 
   const LK = (window as any).LivekitClient;
   const msgEl = document.getElementById("elo-msg")!;
@@ -298,6 +299,7 @@ export const prerender = false;
     if (info.publish) {
       try {
         await room.localParticipant.setCameraEnabled(true);
+        void notifyFollowersLive();
         const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
         if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
       } catch {

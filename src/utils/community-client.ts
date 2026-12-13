@@ -855,7 +855,7 @@ export function initStories(): void {
       const latest = (byUser.get(uid) ?? []).slice(-1)[0]
       const avatar = latest
         ? latest.media_type === 'video'
-          ? `<video src="${escapeHtml(latest.media_url)}" class="h-16 w-16 rounded-full object-cover" muted playsinline preload="metadata"></video>`
+          ? `<video src="${escapeHtml(latest.media_url)}#t=0.5" class="h-16 w-16 rounded-full object-cover" muted playsinline preload="metadata"></video>`
           : `<img src="${escapeHtml(latest.media_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
         : p?.avatar_url
           ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
@@ -951,7 +951,7 @@ export function initStories(): void {
           .join('')
         const media =
           story.media_type === 'video'
-            ? `<video src="${escapeHtml(story.media_url)}" class="max-h-[78vh] w-full object-contain" autoplay playsinline></video>`
+            ? `<video src="${escapeHtml(story.media_url)}" class="max-h-[78vh] w-full object-contain" autoplay playsinline controls preload="auto"></video>`
             : `<img src="${escapeHtml(story.media_url)}" alt="" class="max-h-[78vh] w-full object-contain" />`
         viewer.innerHTML = `
           <div class="mx-auto flex h-full w-full max-w-md flex-col justify-center p-3">
@@ -999,6 +999,12 @@ export function initStories(): void {
         if (story.media_type === 'video') {
           const video = viewer.querySelector('video')
           video?.addEventListener('ended', next)
+          if (video) {
+            video.play().catch(() => {
+              video.muted = true
+              void video.play().catch(() => undefined)
+            })
+          }
           timer = window.setTimeout(next, 60000)
         } else {
           timer = window.setTimeout(next, 5000)

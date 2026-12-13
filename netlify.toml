@@ -4,3 +4,8 @@
 
 [template]
   required-extensions = ["supabase"]
+# HTML oldalak ne ragadjanak be az app gyorsítótárába frissítés után
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

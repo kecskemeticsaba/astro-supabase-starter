@@ -1,0 +1,24 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Üzenetek | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">✉️ Üzenetek</h1>
+  <p class="mb-6 text-purple-300/70">
+    Privát csevegés a kölcsönös követőiddel.
+  </p>
+
+  <div id="messages-app">
+    <p class="text-purple-300/70">Betöltés…</p>
+  </div>
+</Layout>
+
+<script>
+  import { initMessages } from "../utils/community-client";
+  initMessages();
+</script>

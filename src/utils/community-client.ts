@@ -1244,7 +1244,7 @@ export async function notify(
   client: SupabaseClient,
   actorId: string,
   userId: string,
-  type: 'follow' | 'like' | 'live' | 'comment',
+  type: 'follow' | 'like' | 'live' | 'comment' | 'message',
   postId: string | null = null,
 ): Promise<void> {
   if (actorId === userId) return
@@ -1334,9 +1334,11 @@ export function initNotifications(): void {
           ? 'kedvelte a bejegyzésedet ❤️'
           : type === 'comment'
             ? 'kommentelt a bejegyzésedhez 💬'
-            : 'élő adást indított 📡'
+            : type === 'message'
+              ? 'üzenetet küldött neked ✉️'
+              : 'élő adást indított 📡'
     const linkFor = (type: string, username: string): string =>
-      type === 'live' ? '/elo' : type === 'like' ? '/feed' : `/profile/${username}`
+      type === 'live' ? '/elo' : type === 'message' ? `/uzenetek?user=${username}` : type === 'like' || type === 'comment' ? '/feed' : `/profile/${username}`
     list.innerHTML = rows
       .map((r) => {
         const actor = actors.get(r.actor_id)
@@ -1504,4 +1506,167 @@ export async function recordBattleResult(
     opponent_score: opponentScore,
     winner_id: winnerId,
   })
+}
+
+/** Üzenetek oldal: beszélgetéslista + privát csevegés kölcsönös követőkkel. */
+export function initMessages(): void {
+  const app = el<HTMLElement>('messages-app')
+  if (!app) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      app.innerHTML =
+        '<p class="text-purple-300/70">Jelentkezz be a <a href="/auth" class="font-bold text-purple-300 underline">belépés oldalon</a> az üzeneteidhez.</p>'
+      return
+    }
+
+    // Kölcsönös követők
+    const [followersRes, followingRes] = await Promise.all([
+      client.from('follows').select('follower_id').eq('following_id', userId),
+      client.from('follows').select('following_id').eq('follower_id', userId),
+    ])
+    const followerIds = new Set((followersRes.data ?? []).map((r) => r.follower_id))
+    const mutualIds = (followingRes.data ?? [])
+      .map((r) => r.following_id)
+      .filter((id) => followerIds.has(id))
+
+    const params = new URLSearchParams(window.location.search)
+    const openUsername = params.get('user')
+
+    const loadProfiles = async (ids: string[]): Promise<Map<string, MemberProfile>> => {
+      const map = new Map<string, MemberProfile>()
+      if (ids.length === 0) return map
+      const { data } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .in('id', ids)
+      for (const p of (data ?? []) as MemberProfile[]) map.set(p.id, p)
+      return map
+    }
+
+    const openChat = async (partner: MemberProfile): Promise<void> => {
+      app.innerHTML = `
+        <div class="mb-3 flex items-center gap-3">
+          <a href="/uzenetek" class="rounded-full border border-purple-500/60 px-3 py-1 text-sm font-bold text-purple-200">← Vissza</a>
+          <a href="/profile/${escapeHtml(partner.username)}" class="font-black text-purple-100 hover:underline">${escapeHtml(partner.display_name || partner.username)} <span class="font-normal text-purple-300/60">@${escapeHtml(partner.username)}</span></a>
+        </div>
+        <div id="chat-messages" class="mb-3 flex h-[52dvh] flex-col gap-2 overflow-y-auto rounded-2xl border border-purple-500/40 bg-purple-950/40 p-3"></div>
+        <form id="chat-form" class="flex gap-2">
+          <input id="chat-input" type="text" maxlength="1000" placeholder="Írj üzenetet…" class="min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-purple-100 placeholder:text-purple-300/50" />
+          <button type="submit" class="shrink-0 rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Küldés</button>
+        </form>
+        <p id="chat-msg" class="mt-2 hidden text-sm"></p>`
+      const box = el<HTMLElement>('chat-messages')
+      let lastCount = -1
+      const render = async (): Promise<void> => {
+        const { data } = await client
+          .from('messages')
+          .select('id, sender_id, content, created_at')
+          .or(
+            `and(sender_id.eq.${userId},recipient_id.eq.${partner.id}),and(sender_id.eq.${partner.id},recipient_id.eq.${userId})`,
+          )
+          .order('created_at', { ascending: true })
+          .limit(200)
+        const rows = data ?? []
+        if (!box || rows.length === lastCount) return
+        lastCount = rows.length
+        box.innerHTML =
+          rows.length === 0
+            ? '<p class="text-center text-sm text-purple-300/70">Még nincs üzenet. Köszönj neki! 👋</p>'
+            : rows
+                .map((m) => {
+                  const mine = m.sender_id === userId
+                  const when = new Date(m.created_at).toLocaleString('hu-HU', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                  return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[80%] rounded-2xl px-3 py-2 ${mine ? 'bg-purple-600 text-white' : 'bg-purple-900/80 text-purple-100'}">
+                      <p class="break-words text-sm">${escapeHtml(m.content)}</p>
+                      <p class="mt-0.5 text-right text-[11px] opacity-60">${when}</p>
+                    </div>
+                  </div>`
+                })
+                .join('')
+        box.scrollTop = box.scrollHeight
+        await client
+          .from('messages')
+          .update({ read_at: new Date().toISOString() })
+          .eq('recipient_id', userId)
+          .eq('sender_id', partner.id)
+          .is('read_at', null)
+      }
+      await render()
+      const poll = window.setInterval(() => void render(), 5000)
+      window.addEventListener('beforeunload', () => window.clearInterval(poll))
+      el<HTMLFormElement>('chat-form')?.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        const input = el<HTMLInputElement>('chat-input')
+        const content = input?.value.trim() ?? ''
+        if (!content) return
+        const { error } = await client
+          .from('messages')
+          .insert({ sender_id: userId, recipient_id: partner.id, content })
+        if (error) {
+          return showMsg(
+            'chat-msg',
+            'Az üzenet nem ment el. Csak kölcsönös követők csetelhetnek egymással.',
+          )
+        }
+        if (input) input.value = ''
+        lastCount = -1
+        await render()
+        void notify(client, userId, partner.id, 'message')
+      })
+    }
+
+    if (openUsername) {
+      const { data: partner } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('username', openUsername)
+        .single()
+      if (partner && mutualIds.includes(partner.id)) {
+        await openChat(partner as MemberProfile)
+        return
+      }
+      app.innerHTML = `<p class="mb-4 text-purple-300/70">Vele még nem tudsz csetelni: privát üzenetet csak kölcsönös követők küldhetnek egymásnak. Kövesd be a <a href="/kozosseg" class="font-bold text-purple-300 underline">Közösség</a> oldalon, és kérd meg, hogy kövessen vissza.</p>`
+    }
+
+    if (mutualIds.length === 0) {
+      app.innerHTML +=
+        '<p class="text-purple-300/70">Még nincs kölcsönös követőd, akivel csetelhetnél. A <a href="/kozosseg" class="font-bold text-purple-300 underline">Közösség</a> oldalon követhetitek be egymást.</p>'
+      return
+    }
+    const profiles = await loadProfiles(mutualIds)
+    const { data: unreadRows } = await client
+      .from('messages')
+      .select('sender_id')
+      .eq('recipient_id', userId)
+      .is('read_at', null)
+    const unread = new Map<string, number>()
+    for (const r of unreadRows ?? []) unread.set(r.sender_id, (unread.get(r.sender_id) ?? 0) + 1)
+    app.innerHTML +=
+      '<div class="flex flex-col gap-2">' +
+      mutualIds
+        .map((id) => {
+          const p = profiles.get(id)
+          if (!p) return ''
+          const count = unread.get(id) ?? 0
+          const avatar = p.avatar_url
+            ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-11 w-11 shrink-0 rounded-full object-cover" />`
+            : '<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-950/80 text-lg">⚡</span>'
+          return `<a href="/uzenetek?user=${escapeHtml(p.username)}" class="flex items-center gap-3 rounded-xl border ${count > 0 ? 'border-fuchsia-400/70 bg-purple-900/50' : 'border-purple-500/40 bg-purple-950/60'} p-3 hover:border-fuchsia-400">
+            ${avatar}
+            <span class="min-w-0 flex-1 font-bold text-purple-100">${escapeHtml(p.display_name || p.username)} <span class="font-normal text-purple-300/60">@${escapeHtml(p.username)}</span></span>
+            ${count > 0 ? `<span class="rounded-full bg-fuchsia-600 px-2 py-0.5 text-xs font-black text-white">${count} új</span>` : '<span class="text-purple-300/60">💬</span>'}
+          </a>`
+        })
+        .join('') +
+      '</div>'
+  })()
 }

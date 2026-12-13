@@ -33,6 +33,8 @@ const likedIds = new Set<string>();
     <div id="stories-row" class="flex gap-3 overflow-x-auto pb-1">
       <p class="text-sm text-purple-300/70">Betöltés…</p>
     </div>
+    <input id="story-caption" type="text" maxlength="120" placeholder="Felirat a történethez (nem kötelező)" class="mt-2 w-full rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+    <p id="story-msg" class="mt-2 hidden text-sm"></p>
     <input id="story-file" type="file" accept="image/*,video/*" class="hidden" />
   </section>
   <div id="story-viewer" class="fixed inset-0 z-50 hidden bg-black/95"></div>

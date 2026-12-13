@@ -885,29 +885,30 @@ export function initStories(): void {
     // Feltöltés
     const fileInput = el<HTMLInputElement>('story-file')
     const addStory = async (): Promise<void> => {
-      if (!userId || !fileInput) return
-      fileInput.click()
+      if (!userId) return showMsg('story-msg', 'A történethez előbb jelentkezz be a Belépés oldalon.')
+      fileInput?.click()
     }
     fileInput?.addEventListener('change', async () => {
       const file = fileInput.files?.[0]
       fileInput.value = ''
       if (!file || !userId) return
-      const mediaType = file.type.startsWith('image/')
+      const extLower = (file.name.split('.').pop() || '').toLowerCase()
+      const mediaType = file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'bmp'].includes(extLower)
         ? 'image'
-        : file.type.startsWith('video/')
+        : file.type.startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv', '3gp'].includes(extLower)
           ? 'video'
           : null
-      if (!mediaType) return showMsg('msg', 'Történetbe csak kép vagy videó tehető.')
-      if (file.size > 50 * 1024 * 1024) return showMsg('msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
-      const caption = window.prompt('Felirat a történethez (nem kötelező):')?.trim() || null
-      showMsg('msg', 'Feltöltöm a történetet…', true)
+      if (!mediaType) return showMsg('story-msg', 'Történetbe csak kép vagy videó tehető.')
+      if (file.size > 50 * 1024 * 1024) return showMsg('story-msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
+      const caption = el<HTMLInputElement>('story-caption')?.value.trim() || null
+      showMsg('story-msg', 'Feltöltöm a történetet…', true)
       await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
       const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
       const path = `${userId}/story-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
       const { error: uploadError } = await client.storage
         .from('post-media')
         .upload(path, file, { contentType: file.type })
-      if (uploadError) return showMsg('msg', `A feltöltés nem sikerült: ${uploadError.message}`)
+      if (uploadError) return showMsg('story-msg', `A feltöltés nem sikerült: ${uploadError.message}`)
       const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
       const { error } = await client.from('stories').insert({
         user_id: userId,
@@ -915,7 +916,7 @@ export function initStories(): void {
         media_type: mediaType,
         caption,
       })
-      if (error) return showMsg('msg', `A történet közzététele nem sikerült: ${error.message}`)
+      if (error) return showMsg('story-msg', `A történet közzététele nem sikerült: ${error.message}`)
       window.location.reload()
     })
 
@@ -987,7 +988,7 @@ export function initStories(): void {
         el<HTMLElement>('story-delete')?.addEventListener('click', async () => {
           if (!window.confirm('Biztosan törlöd ezt a történetet?')) return
           const { error } = await client.from('stories').delete().eq('id', story.id)
-          if (error) return showMsg('msg', `A törlés nem sikerült: ${error.message}`)
+          if (error) return showMsg('story-msg', `A törlés nem sikerült: ${error.message}`)
           window.location.reload()
         })
         if (story.media_type === 'video') {

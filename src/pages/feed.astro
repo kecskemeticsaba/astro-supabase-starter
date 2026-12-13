@@ -25,6 +25,18 @@ const likedIds = new Set<string>();
     A VYBE közösség legfrissebb bejegyzései.
   </p>
 
+  <section class="mb-6">
+    <div class="mb-2 flex items-center justify-between">
+      <h2 class="text-lg font-black text-purple-200">📸 Történetek</h2>
+      <button id="story-add-btn" type="button" class="rounded-full border border-fuchsia-400/70 px-3 py-1 text-sm font-bold text-fuchsia-200 hover:bg-fuchsia-600/30">＋ Történet</button>
+    </div>
+    <div id="stories-row" class="flex gap-3 overflow-x-auto pb-1">
+      <p class="text-sm text-purple-300/70">Betöltés…</p>
+    </div>
+    <input id="story-file" type="file" accept="image/*,video/*" class="hidden" />
+  </section>
+  <div id="story-viewer" class="fixed inset-0 z-50 hidden bg-black/95"></div>
+
   <div class="mb-6 flex gap-2">
     <button id="filter-all" type="button" class="tesla-btn">Összes</button>
     <button id="filter-following" type="button" class="vybe-btn-ghost">Követettek</button>
@@ -47,9 +59,10 @@ const likedIds = new Set<string>();
 </Layout>
 
 <script>
-  import { initPostForm, initLikeButtons, initFeedFilter } from "../utils/community-client";
+  import { initPostForm, initLikeButtons, initFeedFilter, initStories } from "../utils/community-client";
   import { getSupabase } from "../utils/database";
   // Re-exported helper: mark the signed-in user's likes after load.
+  initStories();
   initPostForm();
   initLikeButtons();
   initFeedFilter();

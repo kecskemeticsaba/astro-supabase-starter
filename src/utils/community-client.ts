@@ -792,3 +792,230 @@ export function initMyFollowers(): void {
     })
   })()
 }
+
+type Story = {
+  id: string
+  user_id: string
+  media_url: string
+  media_type: 'image' | 'video'
+  caption: string | null
+  created_at: string
+}
+
+/** Hírfolyam teteje: történetek (24 óráig látható kép/videó) körökben,
+ *  teljes képernyős nézővel és feltöltéssel. */
+export function initStories(): void {
+  const row = el<HTMLElement>('stories-row')
+  if (!row) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+
+    const { data: storyRows } = await client
+      .from('stories')
+      .select('id, user_id, media_url, media_type, caption, created_at')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: true })
+    const stories = (storyRows ?? []) as Story[]
+
+    const userIds = [...new Set(stories.map((s) => s.user_id))]
+    const profiles = new Map<string, MemberProfile>()
+    if (userIds.length > 0) {
+      const { data } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .in('id', userIds)
+      for (const p of (data ?? []) as MemberProfile[]) profiles.set(p.id, p)
+    }
+    if (userId && !profiles.has(userId)) {
+      const { data } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('id', userId)
+        .single()
+      if (data) profiles.set(userId, data as MemberProfile)
+    }
+
+    const byUser = new Map<string, Story[]>()
+    for (const s of stories) {
+      const list = byUser.get(s.user_id) ?? []
+      list.push(s)
+      byUser.set(s.user_id, list)
+    }
+    const orderedUsers = [...byUser.keys()].sort((a, b) =>
+      a === userId ? -1 : b === userId ? 1 : 0,
+    )
+
+    const seenKey = 'vybe-seen-stories'
+    const seen = new Set<string>(JSON.parse(localStorage.getItem(seenKey) ?? '[]') as string[])
+
+    const circle = (uid: string, label: string, ring: boolean, plus: boolean): string => {
+      const p = profiles.get(uid)
+      const avatar = p?.avatar_url
+        ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
+        : '<span class="flex h-16 w-16 items-center justify-center rounded-full bg-purple-950/80 text-2xl">⚡</span>'
+      return `<button type="button" class="story-circle flex w-20 shrink-0 flex-col items-center gap-1" data-user-id="${uid}">
+        <span class="relative rounded-full p-[3px] ${ring ? 'bg-gradient-to-tr from-fuchsia-500 via-purple-500 to-amber-400' : 'bg-purple-800/60'}">
+          ${avatar}
+          ${plus ? '<span class="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-fuchsia-600 text-lg font-black text-white">+</span>' : ''}
+        </span>
+        <span class="w-full truncate text-center text-xs text-purple-200">${escapeHtml(label)}</span>
+      </button>`
+    }
+
+    let html = ''
+    if (userId) {
+      const mine = byUser.get(userId) ?? []
+      html += circle(userId, mine.length ? 'Történeted' : 'Új történet', mine.length > 0, true)
+    }
+    for (const uid of orderedUsers) {
+      if (uid === userId) continue
+      const p = profiles.get(uid)
+      const unseen = (byUser.get(uid) ?? []).some((s) => !seen.has(s.id))
+      html += circle(uid, p?.display_name || p?.username || 'Tag', unseen, false)
+    }
+    if (!userId && orderedUsers.length === 0) {
+      html = '<p class="text-sm text-purple-300/70">Még nincs történet. Jelentkezz be, és oszd meg az elsőt!</p>'
+    } else if (userId && orderedUsers.length === 0) {
+      html += '<p class="self-center text-sm text-purple-300/70">Még nincs történet – a + gombbal tehetsz fel egyet, 24 óráig látszik.</p>'
+    }
+    row.innerHTML = html
+
+    // Feltöltés
+    const fileInput = el<HTMLInputElement>('story-file')
+    const addStory = async (): Promise<void> => {
+      if (!userId || !fileInput) return
+      fileInput.click()
+    }
+    fileInput?.addEventListener('change', async () => {
+      const file = fileInput.files?.[0]
+      fileInput.value = ''
+      if (!file || !userId) return
+      const mediaType = file.type.startsWith('image/')
+        ? 'image'
+        : file.type.startsWith('video/')
+          ? 'video'
+          : null
+      if (!mediaType) return showMsg('msg', 'Történetbe csak kép vagy videó tehető.')
+      if (file.size > 50 * 1024 * 1024) return showMsg('msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
+      const caption = window.prompt('Felirat a történethez (nem kötelező):')?.trim() || null
+      showMsg('msg', 'Feltöltöm a történetet…', true)
+      await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
+      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+      const path = `${userId}/story-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const { error: uploadError } = await client.storage
+        .from('post-media')
+        .upload(path, file, { contentType: file.type })
+      if (uploadError) return showMsg('msg', `A feltöltés nem sikerült: ${uploadError.message}`)
+      const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
+      const { error } = await client.from('stories').insert({
+        user_id: userId,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        caption,
+      })
+      if (error) return showMsg('msg', `A történet közzététele nem sikerült: ${error.message}`)
+      window.location.reload()
+    })
+
+    // Néző
+    const viewer = el<HTMLElement>('story-viewer')
+    let timer: number | undefined
+    const closeViewer = (): void => {
+      window.clearTimeout(timer)
+      viewer?.classList.add('hidden')
+      if (viewer) viewer.innerHTML = ''
+    }
+    const openViewer = (uid: string): void => {
+      const list = byUser.get(uid) ?? []
+      if (!viewer || list.length === 0) return
+      let index = 0
+      const p = profiles.get(uid)
+      const show = (): void => {
+        window.clearTimeout(timer)
+        const story = list[index]
+        seen.add(story.id)
+        localStorage.setItem(seenKey, JSON.stringify([...seen].slice(-200)))
+        const bars = list
+          .map(
+            (_, i) =>
+              `<span class="h-1 flex-1 rounded-full ${i <= index ? 'bg-white' : 'bg-white/30'}"></span>`,
+          )
+          .join('')
+        const media =
+          story.media_type === 'video'
+            ? `<video src="${escapeHtml(story.media_url)}" class="max-h-[78vh] w-full object-contain" autoplay playsinline></video>`
+            : `<img src="${escapeHtml(story.media_url)}" alt="" class="max-h-[78vh] w-full object-contain" />`
+        viewer.innerHTML = `
+          <div class="mx-auto flex h-full w-full max-w-md flex-col justify-center p-3">
+            <div class="mb-2 flex gap-1">${bars}</div>
+            <div class="mb-2 flex items-center justify-between">
+              <p class="font-bold text-white">${escapeHtml(p?.display_name || p?.username || 'Tag')} <span class="font-normal text-white/60">@${escapeHtml(p?.username ?? '')}</span></p>
+              <button type="button" id="story-close" class="rounded-full bg-white/15 px-3 py-1 font-bold text-white">✕</button>
+            </div>
+            <div id="story-media" class="relative overflow-hidden rounded-2xl bg-black">
+              ${media}
+              <button type="button" id="story-prev" class="absolute inset-y-0 left-0 w-1/3" aria-label="Előző"></button>
+              <button type="button" id="story-next" class="absolute inset-y-0 right-0 w-1/3" aria-label="Következő"></button>
+            </div>
+            ${story.caption ? `<p class="mt-3 text-center text-lg font-bold text-white">${escapeHtml(story.caption)}</p>` : ''}
+            ${uid === userId ? '<button type="button" id="story-delete" class="mx-auto mt-3 rounded-full border border-red-400/70 px-4 py-1 text-sm font-bold text-red-300">Történet törlése</button>' : ''}
+          </div>`
+        viewer.classList.remove('hidden')
+        const next = (): void => {
+          if (index < list.length - 1) {
+            index += 1
+            show()
+          } else {
+            closeViewer()
+            initStories()
+          }
+        }
+        const prev = (): void => {
+          if (index > 0) {
+            index -= 1
+            show()
+          }
+        }
+        el<HTMLElement>('story-close')?.addEventListener('click', () => {
+          closeViewer()
+          initStories()
+        })
+        el<HTMLElement>('story-next')?.addEventListener('click', next)
+        el<HTMLElement>('story-prev')?.addEventListener('click', prev)
+        el<HTMLElement>('story-delete')?.addEventListener('click', async () => {
+          if (!window.confirm('Biztosan törlöd ezt a történetet?')) return
+          const { error } = await client.from('stories').delete().eq('id', story.id)
+          if (error) return showMsg('msg', `A törlés nem sikerült: ${error.message}`)
+          window.location.reload()
+        })
+        if (story.media_type === 'video') {
+          const video = viewer.querySelector('video')
+          video?.addEventListener('ended', next)
+          timer = window.setTimeout(next, 60000)
+        } else {
+          timer = window.setTimeout(next, 5000)
+        }
+      }
+      show()
+    }
+
+    row.querySelectorAll<HTMLButtonElement>('.story-circle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.userId
+        if (!uid) return
+        if (uid === userId && (byUser.get(uid) ?? []).length === 0) {
+          void addStory()
+        } else if (uid === userId) {
+          // Saját kör: nézés, a + jelre kattintva új történet is feltehető a nézőből nem –
+          // egyszerűen: ha van története, nézze; újat a külön gombbal tehet fel.
+          openViewer(uid)
+        } else {
+          openViewer(uid)
+        }
+      })
+    })
+    el<HTMLElement>('story-add-btn')?.addEventListener('click', () => void addStory())
+  })()
+}

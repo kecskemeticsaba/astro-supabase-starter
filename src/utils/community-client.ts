@@ -852,9 +852,14 @@ export function initStories(): void {
 
     const circle = (uid: string, label: string, ring: boolean, plus: boolean): string => {
       const p = profiles.get(uid)
-      const avatar = p?.avatar_url
-        ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
-        : '<span class="flex h-16 w-16 items-center justify-center rounded-full bg-purple-950/80 text-2xl">⚡</span>'
+      const latest = (byUser.get(uid) ?? []).slice(-1)[0]
+      const avatar = latest
+        ? latest.media_type === 'video'
+          ? `<video src="${escapeHtml(latest.media_url)}" class="h-16 w-16 rounded-full object-cover" muted playsinline preload="metadata"></video>`
+          : `<img src="${escapeHtml(latest.media_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
+        : p?.avatar_url
+          ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-16 w-16 rounded-full object-cover" />`
+          : '<span class="flex h-16 w-16 items-center justify-center rounded-full bg-purple-950/80 text-2xl">⚡</span>'
       return `<button type="button" class="story-circle flex w-20 shrink-0 flex-col items-center gap-1" data-user-id="${uid}">
         <span class="relative rounded-full p-[3px] ${ring ? 'bg-gradient-to-tr from-fuchsia-500 via-purple-500 to-amber-400' : 'bg-purple-800/60'}">
           ${avatar}

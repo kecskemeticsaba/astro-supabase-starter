@@ -59,6 +59,58 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ error: 'Érvénytelen szobanév.' }, 400)
   }
 
+  // Közvetíteni csak a saját szobádban lehet; párbajba ellenfélként
+  // csak kölcsönös követők léphetnek be egymáshoz.
+  if (publish) {
+    if (room.startsWith('vybe-') && room !== `vybe-${username}`) {
+      return json({ error: 'Csak a saját élő adásodban közvetíthetsz.' }, 403)
+    }
+    if (room.startsWith('parbaj-')) {
+      const hostPart = room.slice('parbaj-'.length)
+      const hostUsername = hostPart.includes('--')
+        ? hostPart.slice(0, hostPart.lastIndexOf('--'))
+        : hostPart
+      if (hostUsername !== username) {
+        const { data: host } = await supabase
+          .from('profiles')
+          .select('id, username')
+          .eq('username', hostUsername)
+          .single()
+        if (!host) return json({ error: 'A párbaj házigazdája nem található.' }, 404)
+
+        const { data: followRows } = await supabase
+          .from('follows')
+          .select('follower_id, following_id')
+          .or(
+            `and(follower_id.eq.${userData.user.id},following_id.eq.${host.id}),` +
+              `and(follower_id.eq.${host.id},following_id.eq.${userData.user.id})`,
+          )
+        const iFollowHost = (followRows ?? []).some(
+          (r) => r.follower_id === userData.user.id && r.following_id === host.id,
+        )
+        const hostFollowsMe = (followRows ?? []).some(
+          (r) => r.follower_id === host.id && r.following_id === userData.user.id,
+        )
+        if (!iFollowHost) {
+          return json(
+            {
+              error: `Csak követők párbajozhatnak egymással. Előbb kövesd be: @${hostUsername} (Közösség menü vagy a profilja), utána csatlakozhatsz.`,
+            },
+            403,
+          )
+        }
+        if (!hostFollowsMe) {
+          return json(
+            {
+              error: `Csak kölcsönös követők párbajozhatnak. @${hostUsername} még nem követ vissza – kérd meg, hogy kövessen be téged is.`,
+            },
+            403,
+          )
+        }
+      }
+    }
+  }
+
   const token = createAccessToken({ identity: username, name: displayName, room, canPublish: publish })
   if (!token) return json({ error: 'Az élő adás még nincs beállítva a szerveren.' }, 503)
 

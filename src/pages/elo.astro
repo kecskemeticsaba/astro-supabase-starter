@@ -8,7 +8,7 @@ export const prerender = false;
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">📡 Élő adás</h1>
   <p class="mb-6 text-purple-300/70">
     Indíts élő adást, vagy párbajozz egy másik közvetítővel – a nézők pontokkal és ajándékokkal támogathatnak.
-    Párbajozni csak kölcsönös követők tudnak egymással: kövessétek be egymást a Közösség menüben vagy egymás profilján.
+    Párbajozni csak kölcsönös követők tudnak egymással: kövessétek be egymást a Közösség menüben vagy egymás profilján. A párbajok eredménye a <a href="/bajnoksag" class="font-bold text-fuchsia-300 underline">🏆 Bajnokság</a> oldalon gyűlik.
   </p>
 
   <div class="mb-6 flex flex-wrap gap-3">
@@ -78,7 +78,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
-  import { notifyFollowersLive } from "../utils/community-client";
+  import { notifyFollowersLive, recordBattleResult } from "../utils/community-client";
 
   const LK = (window as any).LivekitClient;
   const msgEl = document.getElementById("elo-msg")!;
@@ -195,6 +195,12 @@ export const prerender = false;
               ? "🤝 Döntetlen!"
               : `🏆 Győztes: ${publisherNames.get(sa > sb ? a : b)} (${Math.max(sa, sb)} pont)`;
           resultEl.classList.remove("hidden");
+          if (isHost && ids.includes(myIdentity)) {
+            const opponent = a === myIdentity ? b : a;
+            const myScore = a === myIdentity ? sa : sb;
+            const oppScore = a === myIdentity ? sb : sa;
+            void recordBattleResult(opponent, myScore, oppScore);
+          }
         }
       }
     }, 500);

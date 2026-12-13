@@ -1,0 +1,109 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+import { getSupabase } from "../utils/database";
+
+export const prerender = false;
+
+const supabase = getSupabase();
+const { data: battleRows } = supabase
+  ? await supabase
+      .from("battles")
+      .select("id, host_id, opponent_id, host_score, opponent_score, winner_id, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200)
+  : { data: [] };
+const battles = battleRows ?? [];
+
+const userIds = [
+  ...new Set(battles.flatMap((b) => [b.host_id, b.opponent_id])),
+];
+const { data: profileRows } = supabase && userIds.length > 0
+  ? await supabase.from("profiles").select("id, username, display_name").in("id", userIds)
+  : { data: [] };
+const profiles = new Map((profileRows ?? []).map((p) => [p.id, p]));
+const nameOf = (id: string) =>
+  profiles.get(id)?.display_name || profiles.get(id)?.username || "Tag";
+const usernameOf = (id: string) => profiles.get(id)?.username ?? "";
+
+type Stat = { wins: number; battles: number; points: number };
+const statsFor = (since: Date | null) => {
+  const stats = new Map<string, Stat>();
+  for (const b of battles) {
+    if (since && new Date(b.created_at) < since) continue;
+    for (const [id, score] of [
+      [b.host_id, b.host_score],
+      [b.opponent_id, b.opponent_score],
+    ] as const) {
+      const s = stats.get(id) ?? { wins: 0, battles: 0, points: 0 };
+      s.battles += 1;
+      s.points += score;
+      if (b.winner_id === id) s.wins += 1;
+      stats.set(id, s);
+    }
+  }
+  return [...stats.entries()]
+    .map(([id, s]) => ({ id, ...s }))
+    .sort((a, b) => b.wins - a.wins || b.points - a.points);
+};
+
+const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+const weekly = statsFor(weekAgo);
+const allTime = statsFor(null);
+const medals = ["👑", "🥈", "🥉"];
+---
+
+<Layout title="Bajnokság | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🏆 Párbaj-bajnokság</h1>
+  <p class="mb-6 text-purple-300/70">
+    A párbajok győztesei és pontjai. Indíts párbajt az <a href="/elo" class="font-bold text-fuchsia-300 underline">Élő adás</a> oldalon!
+  </p>
+
+  {battles.length === 0 ? (
+    <p class="text-purple-300/70">Még nem volt rögzített párbaj. Legyetek ti az elsők!</p>
+  ) : (
+    <>
+      <h2 class="mb-3 text-2xl font-black text-purple-200">📅 Heti ranglista</h2>
+      {weekly.length === 0 ? (
+        <p class="mb-8 text-purple-300/70">Ezen a héten még nem volt párbaj.</p>
+      ) : (
+        <div class="mb-8 flex flex-col gap-2">
+          {weekly.map((row, i) => (
+            <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
+              <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
+              <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
+              <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
+            </a>
+          ))}
+        </div>
+      )}
+
+      <h2 class="mb-3 text-2xl font-black text-purple-200">♾️ Összesített ranglista</h2>
+      <div class="mb-8 flex flex-col gap-2">
+        {allTime.map((row, i) => (
+          <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
+            <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
+            <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
+            <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
+          </a>
+        ))}
+      </div>
+
+      <h2 class="mb-3 text-2xl font-black text-purple-200">⚔️ Legutóbbi párbajok</h2>
+      <div class="flex flex-col gap-2">
+        {battles.slice(0, 20).map((b) => (
+          <div class="rounded-xl border border-purple-500/30 bg-purple-950/50 p-3 text-center text-purple-100">
+            <span class:list={[{ "font-black text-fuchsia-300": b.winner_id === b.host_id }]}>{nameOf(b.host_id)}</span>
+            <span class="mx-2 font-black">{b.host_score} – {b.opponent_score}</span>
+            <span class:list={[{ "font-black text-fuchsia-300": b.winner_id === b.opponent_id }]}>{nameOf(b.opponent_id)}</span>
+            <span class="block text-xs text-purple-300/60">
+              {b.winner_id ? `🏆 ${nameOf(b.winner_id)}` : "🤝 Döntetlen"} · {new Date(b.created_at).toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  )}
+</Layout>

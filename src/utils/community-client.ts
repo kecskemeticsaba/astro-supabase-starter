@@ -1479,3 +1479,29 @@ export function initComments(): void {
     })
   })()
 }
+
+/** Párbaj eredményének mentése a bajnoksághoz (a házigazda rögzíti). */
+export async function recordBattleResult(
+  opponentUsername: string,
+  hostScore: number,
+  opponentScore: number,
+): Promise<void> {
+  const client = getSupabase()
+  if (!client) return
+  const userId = await currentUserId(client)
+  if (!userId) return
+  const { data: opponent } = await client
+    .from('profiles')
+    .select('id')
+    .eq('username', opponentUsername)
+    .single()
+  if (!opponent || opponent.id === userId) return
+  const winnerId = hostScore === opponentScore ? null : hostScore > opponentScore ? userId : opponent.id
+  await client.from('battles').insert({
+    host_id: userId,
+    opponent_id: opponent.id,
+    host_score: hostScore,
+    opponent_score: opponentScore,
+    winner_id: winnerId,
+  })
+}

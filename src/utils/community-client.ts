@@ -267,10 +267,11 @@ export function initPostForm(): void {
       else if (file.type.startsWith('audio/')) mediaType = 'audio'
       else return showMsg('msg', 'Csak kép-, videó- vagy hangfájlt tudsz csatolni.')
       if (file.size > 50 * 1024 * 1024) return showMsg('msg', 'A fájl túl nagy: legfeljebb 50 MB lehet.')
+      const uploadFile = await compressMedia(file, (text) => showMsg('msg', text, true))
       showMsg('msg', 'Feltöltöm a fájlt…', true)
-      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+      const ext = (uploadFile.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
       const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
-      const { error: uploadError } = await client.storage.from('post-media').upload(path, file, { contentType: file.type, cacheControl: '604800' })
+      const { error: uploadError } = await client.storage.from('post-media').upload(path, uploadFile, { contentType: uploadFile.type, cacheControl: '604800' })
       if (uploadError) {
         return showMsg('msg', `A fájl feltöltése nem sikerült: ${uploadError.message}`)
       }
@@ -915,11 +916,13 @@ export function initStories(): void {
         true,
       )
       await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
-      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+      const uploadFile = await compressMedia(file, (text) => showMsg('story-msg', text, true))
+      showMsg('story-msg', 'Feltöltöm a történetet…', true)
+      const ext = (uploadFile.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
       const path = `${userId}/story-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
       const { error: uploadError } = await client.storage
         .from('post-media')
-        .upload(path, file, { contentType: file.type, cacheControl: '86400' })
+        .upload(path, uploadFile, { contentType: uploadFile.type, cacheControl: '86400' })
       if (uploadError) return showMsg('story-msg', `A feltöltés nem sikerült: ${uploadError.message}`)
       const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
       const { error } = await client.from('stories').insert({
@@ -1071,4 +1074,123 @@ export function initStories(): void {
     })
     el<HTMLElement>('story-add-btn')?.addEventListener('click', () => void addStory())
   })()
+}
+
+/** Kép tömörítése feltöltés előtt: max 1280px, JPEG. GIF-et nem bántunk. */
+async function compressImage(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const maxDim = 1280
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
+    if (scale === 1 && file.size < 400 * 1024) return file
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.82),
+    )
+    if (!blob || blob.size >= file.size) return file
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+  } catch {
+    return file
+  }
+}
+
+/** Videó tömörítése feltöltés előtt (max 720p, ~2,5 Mbps), ha a telefon
+ *  böngészője támogatja. Valós időben fut, ezért csak 60 mp-ig próbáljuk.
+ *  Bármilyen hiba esetén az eredeti fájl megy fel. */
+async function compressVideo(
+  file: File,
+  onProgress: (text: string) => void,
+): Promise<File> {
+  if (!file.type.startsWith('video/') || file.size < 8 * 1024 * 1024) return file
+  if (typeof MediaRecorder === 'undefined') return file
+  const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) =>
+    MediaRecorder.isTypeSupported(m),
+  )
+  if (!mime) return file
+  try {
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    video.src = url
+    video.muted = true
+    video.playsInline = true
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve()
+      video.onerror = () => reject(new Error('metadata'))
+    })
+    if (!Number.isFinite(video.duration) || video.duration > 60) {
+      URL.revokeObjectURL(url)
+      return file
+    }
+    const scale = Math.min(1, 720 / Math.min(video.videoWidth, video.videoHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round((video.videoWidth * scale) / 2) * 2
+    canvas.height = Math.round((video.videoHeight * scale) / 2) * 2
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      URL.revokeObjectURL(url)
+      return file
+    }
+    const canvasStream = canvas.captureStream(30)
+    const sourceStream = (
+      video as HTMLVideoElement & { captureStream?: () => MediaStream }
+    ).captureStream?.()
+    sourceStream?.getAudioTracks().forEach((track) => canvasStream.addTrack(track))
+    const recorder = new MediaRecorder(canvasStream, {
+      mimeType: mime,
+      videoBitsPerSecond: 2_500_000,
+      audioBitsPerSecond: 128_000,
+    })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data)
+    }
+    const stopped = new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve()
+    })
+    onProgress('Tömörítem a videót, hogy gyorsabban töltődjön…')
+    recorder.start(1000)
+    video.muted = false
+    video.volume = 0
+    await video.play()
+    const draw = (): void => {
+      if (video.ended || video.paused) return
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      requestAnimationFrame(draw)
+    }
+    draw()
+    await new Promise<void>((resolve) => {
+      video.onended = () => resolve()
+      window.setTimeout(resolve, (video.duration + 5) * 1000)
+    })
+    recorder.stop()
+    await stopped
+    URL.revokeObjectURL(url)
+    const blob = new Blob(chunks, { type: mime.split(';')[0] })
+    if (blob.size === 0 || blob.size >= file.size) return file
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm'
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, {
+      type: mime.split(';')[0],
+    })
+  } catch {
+    return file
+  }
+}
+
+/** Feltöltés előtti tömörítés képnél és videónál. */
+export async function compressMedia(
+  file: File,
+  onProgress: (text: string) => void,
+): Promise<File> {
+  if (file.type.startsWith('image/')) {
+    onProgress('Tömörítem a képet…')
+    return compressImage(file)
+  }
+  if (file.type.startsWith('video/')) return compressVideo(file, onProgress)
+  return file
 }

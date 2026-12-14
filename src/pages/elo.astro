@@ -142,6 +142,7 @@ export const prerender = false;
   let myAvatar = "";
   let isBattle = false;
   let isHost = false;
+  let publishing = false;
   const scores = new Map<string, number>();
   const publisherNames = new Map<string, string>();
   let timerInterval: number | undefined;
@@ -727,7 +728,36 @@ export const prerender = false;
     document.getElementById("viewer-count")!.textContent = String(room.remoteParticipants.size + 1);
   }
 
+  // A közvetítők listáját a szoba tényleges résztvevőiből szinkronizáljuk,
+  // nem csak a videósáv-feliratkozásból. A csatlakozó ellenfélnél ugyanis
+  // a házigazda sávjának feliratkozása késhet vagy elmaradhat, és ilyenkor
+  // a lista csak saját magát tartalmazta: nem volt ajándék-célpont, ezért
+  // minden ajándék gomb inaktív maradt nála, miközben a házigazdánál
+  // minden működött.
+  function syncPublishersFromRoom() {
+    if (!room) return;
+    if (publishing && myIdentity) publisherNames.set(myIdentity, myName);
+    const remoteIds = new Set<string>();
+    room.remoteParticipants.forEach((participant: any) => {
+      remoteIds.add(participant.identity);
+      // Közvetítő az, aki publikálhat vagy már publikált sávot;
+      // a nézők nem kerülnek a listába.
+      const canPublish =
+        participant.permissions?.canPublish === true ||
+        (participant.trackPublications && participant.trackPublications.size > 0);
+      if (canPublish) {
+        publisherNames.set(participant.identity, participant.name || participant.identity);
+      } else if (participant.identity !== myIdentity) {
+        publisherNames.delete(participant.identity);
+      }
+    });
+    for (const id of [...publisherNames.keys()]) {
+      if (id !== myIdentity && !remoteIds.has(id)) publisherNames.delete(id);
+    }
+  }
+
   function refreshBattleBar() {
+    syncPublishersFromRoom();
     if (!isBattle) return;
     const ids = [...publisherNames.keys()];
     const [a, b] = ids;
@@ -741,13 +771,30 @@ export const prerender = false;
   // Ajándék küldése a kiválasztott félnek (párbajban a támogatott
   // közvetítőnek, élő adásban a házigazdának).
   async function sendGift(gift: Gift) {
-    if (!room) return;
+    if (!room) {
+      showMsg("Előbb csatlakozz az élő adáshoz vagy a párbajhoz, utána küldhetsz ajándékot.");
+      return;
+    }
+    // Küldés előtt frissítjük a közvetítők listáját a szobából, hogy a
+    // csatlakozó félnél is meglegyen a másik fél mint célpont.
+    refreshGiftPanel();
     const targetId = giftTargetId;
     const targetName = publisherNames.get(targetId) ?? "";
     // Saját magának senki nem küldhet ajándékot: az animáció mindig
     // a másik fél (párbajban az ellenfél, élő adásban a házigazda)
     // kameráján jelenik meg.
-    if (!targetId || !targetName || targetId === myIdentity) return;
+    if (!targetId || !targetName) {
+      showMsg(
+        isBattle
+          ? "Várakozás ellenfélre – ajándékot akkor küldhetsz, ha a másik fél is csatlakozott."
+          : "Még nincs kinek ajándékot küldeni ebben az adásban.",
+      );
+      return;
+    }
+    if (targetId === myIdentity) {
+      showMsg("Saját magadnak nem küldhetsz ajándékot – a nézők küldhetnek neked.");
+      return;
+    }
     // Mém ajándékot csak az kaphat, aki már kiérdemelte a troll
     // ranglistát (kapott már mém ajándékot). Az első mém ajándék
     // bárkinek küldhető, utána ő a troll célpont.
@@ -802,6 +849,7 @@ export const prerender = false;
   }
 
   function refreshGiftPanel() {
+    syncPublishersFromRoom();
     const totalEl = document.getElementById("gift-total");
     if (!totalEl) return;
     totalEl.textContent = String(giftTotalPoints());
@@ -904,8 +952,10 @@ export const prerender = false;
               : kind === "mem"
                 ? "border border-lime-400/60 bg-gradient-to-b from-lime-950/80 to-purple-950 text-lime-100 shadow-[0_0_12px_rgba(163,230,53,0.35)] hover:from-lime-900/80"
                 : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
-          (iAmHost || !giftTargetId ? " cursor-not-allowed opacity-50" : "");
-        btn.disabled = iAmHost || !giftTargetId;
+          (iAmHost || !giftTargetId ? " opacity-50" : "");
+        // A gombok nem némán inaktívak: ha most nem küldhető ajándék,
+        // koppintásra magyar üzenet magyarázza el, miért, és közben
+        // frissül is az állapot a szobából.
         btn.innerHTML = `<span class="text-3xl">${gift.icon}</span><span class="text-xs">${escapeHtml(gift.name)}</span><span class="text-xs text-fuchsia-300">${gift.points} pont</span>`;
         btn.onclick = () => void sendGift(gift);
         row.appendChild(btn);
@@ -1016,6 +1066,7 @@ export const prerender = false;
     }
     isBattle = info.room.startsWith("parbaj-");
     isHost = info.publish && (body.battle === true || !body.room);
+    publishing = info.publish === true;
     scores.clear();
     gifters.clear();
     trolls.clear();
@@ -1057,13 +1108,29 @@ export const prerender = false;
           attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
         }
       })
-      .on(LK.RoomEvent.ParticipantConnected, () => {
+      .on(LK.RoomEvent.ParticipantConnected, (participant: any) => {
+        // Az új résztvevő azonnal bekerül a közvetítők közé, hogy az
+        // ajándék gombok mindkét félnél aktívak legyenek, amint mindketten
+        // bent vannak – ne csak a videósáv feliratkozásakor.
+        if (participant.permissions?.canPublish !== false) {
+          publisherNames.set(participant.identity, participant.name || participant.identity);
+        }
         updateViewerCount();
+        refreshBattleBar();
+        refreshGiftPanel();
         void ensureCamera();
+      })
+      .on(LK.RoomEvent.TrackPublished, (_pub: any, participant: any) => {
+        publisherNames.set(participant.identity, participant.name || participant.identity);
+        refreshBattleBar();
+        refreshGiftPanel();
       })
       .on(LK.RoomEvent.ParticipantDisconnected, (participant: any) => {
         removeVideo(participant.identity);
+        publisherNames.delete(participant.identity);
         updateViewerCount();
+        refreshBattleBar();
+        refreshGiftPanel();
       })
       .on(LK.RoomEvent.DataReceived, (payload: Uint8Array, participant: any) => {
         try {
@@ -1199,7 +1266,6 @@ export const prerender = false;
     document.getElementById("btn-audio")!.classList.toggle("hidden", room.canPlaybackAudio !== false);
   }
 
-  let publishing = false;
   async function ensureCamera() {
     if (!room || !publishing) return;
     const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);

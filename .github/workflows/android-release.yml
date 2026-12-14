@@ -7,7 +7,6 @@ on:
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
-      - 'src/**'
       - 'package.json'
       - '.github/workflows/android-release.yml'
 

@@ -216,7 +216,12 @@ export const prerender = false;
     wrap.className = "relative overflow-hidden rounded-xl border border-purple-500/40 bg-black";
     const el = track.attach();
     el.className = isBattle ? "aspect-[3/4] w-full object-cover" : "aspect-video w-full object-cover";
-    if (muted) el.muted = true;
+    // A videóelem mindig néma (a hang külön sávon jön), különben a böngésző
+    // blokkolja a lejátszást, és fekete kép látszik a másik félnél.
+    el.muted = true;
+    el.playsInline = true;
+    el.autoplay = true;
+    void el.play().catch(() => {});
     const label = document.createElement("p");
     label.className = "absolute bottom-2 left-2 rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white";
     label.textContent = `🔴 ${name}`;
@@ -250,10 +255,6 @@ export const prerender = false;
       videoCaptureDefaults: {
         resolution: { width: 640, height: 480, frameRate: 24 },
         facingMode: "user",
-      },
-      publishDefaults: {
-        simulcast: true,
-        videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 },
       },
       audioCaptureDefaults: {
         echoCancellation: true,

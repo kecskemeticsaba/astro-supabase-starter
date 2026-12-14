@@ -434,10 +434,30 @@ export function initGroupJoin(): void {
   })
 }
 
-/** Edit-profile form: prefills from the signed-in user, saves to profiles. */
+/** Edit-profile form: prefills from the signed-in user, saves to profiles.
+ *  Profilkép és borítókép fájlból tölthető fel (compressMedia + post-media
+ *  bucket, saját mappa); a rejtett mezők a jelenlegi URL-eket tartják. */
 export function initProfileEdit(): void {
   const form = el<HTMLFormElement>('profile-form')
   if (!form) return
+  const showPreview = (imgId: string, url: string | null): void => {
+    const img = el<HTMLImageElement>(imgId)
+    if (!img) return
+    if (url) {
+      img.src = url
+      img.classList.remove('hidden')
+    } else {
+      img.classList.add('hidden')
+    }
+  }
+  const wireFilePreview = (fileId: string, imgId: string): void => {
+    el<HTMLInputElement>(fileId)?.addEventListener('change', (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0]
+      if (file) showPreview(imgId, URL.createObjectURL(file))
+    })
+  }
+  wireFilePreview('profile-avatar-file', 'profile-avatar-preview')
+  wireFilePreview('profile-cover-file', 'profile-cover-preview')
   const load = async (): Promise<void> => {
     const client = await requireClient()
     if (!client) return
@@ -456,6 +476,9 @@ export function initProfileEdit(): void {
       set('profile-display-name', profile.display_name)
       set('profile-bio', profile.bio)
       set('profile-avatar', profile.avatar_url)
+      set('profile-cover', profile.cover_url ?? null)
+      showPreview('profile-avatar-preview', profile.avatar_url)
+      showPreview('profile-cover-preview', profile.cover_url ?? null)
     }
     form.dataset.userId = data.user.id
   }
@@ -469,11 +492,40 @@ export function initProfileEdit(): void {
     const username = (el<HTMLInputElement>('profile-username')?.value ?? '').trim().toLowerCase()
     const display_name = (el<HTMLInputElement>('profile-display-name')?.value ?? '').trim() || null
     const bio = (el<HTMLTextAreaElement>('profile-bio')?.value ?? '').trim() || null
-    const avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
     if (!username) return showMsg('msg', 'Adj meg egy felhasználónevet.')
-    const { error } = await client
+    let avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
+    let cover_url = (el<HTMLInputElement>('profile-cover')?.value ?? '').trim() || null
+    const uploadPhoto = async (fileId: string, label: string): Promise<string | null> => {
+      const file = el<HTMLInputElement>(fileId)?.files?.[0] ?? null
+      if (!file) return null
+      if (!file.type.startsWith('image/')) throw new Error(`${label}: csak képfájlt tudsz feltölteni.`)
+      if (file.size > 50 * 1024 * 1024) throw new Error(`${label}: a kép túl nagy, legfeljebb 50 MB lehet.`)
+      const uploadFile = await compressMedia(file, (text) => showMsg('msg', text, true))
+      showMsg('msg', `${label} feltöltése…`, true)
+      const ext = (uploadFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
+      const path = `${userId}/${fileId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const { error: uploadError } = await client.storage
+        .from('post-media')
+        .upload(path, uploadFile, { contentType: uploadFile.type, cacheControl: '604800' })
+      if (uploadError) throw new Error(`${label} feltöltése nem sikerült: ${uploadError.message}`)
+      return client.storage.from('post-media').getPublicUrl(path).data.publicUrl
+    }
+    try {
+      avatar_url = (await uploadPhoto('profile-avatar-file', 'Profilkép')) ?? avatar_url
+      cover_url = (await uploadPhoto('profile-cover-file', 'Borítókép')) ?? cover_url
+    } catch (err) {
+      return showMsg('msg', err instanceof Error ? err.message : 'A kép feltöltése nem sikerült.')
+    }
+    showMsg('msg', 'Mentés…', true)
+    let { error } = await client
       .from('profiles')
-      .upsert({ id: userId, username, display_name, bio, avatar_url }, { onConflict: 'id' })
+      .upsert({ id: userId, username, display_name, bio, avatar_url, cover_url }, { onConflict: 'id' })
+    if (error && /cover_url/.test(error.message)) {
+      // A cover_url migráció még nem futott le: mentés borítókép nélkül.
+      ;({ error } = await client
+        .from('profiles')
+        .upsert({ id: userId, username, display_name, bio, avatar_url }, { onConflict: 'id' }))
+    }
     if (error) return showMsg('msg', `Mentés nem sikerült: ${error.message} (Lehet, hogy ez a felhasználónév már foglalt.)`)
     window.location.href = `/profile/${username}`
   })

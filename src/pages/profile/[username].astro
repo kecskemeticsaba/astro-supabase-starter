@@ -31,8 +31,18 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
     </div>
   ) : (
     <div>
+      {profile.cover_url ? (
+        <img src={profile.cover_url} alt="" class="mb-4 h-44 w-full rounded-2xl border border-purple-500/40 object-cover" />
+      ) : (
+        <div class="mb-4 h-44 w-full rounded-2xl border border-purple-500/40 bg-gradient-to-r from-purple-950 via-fuchsia-900/60 to-purple-950"></div>
+      )}
       <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
+          {profile.avatar_url ? (
+            <img src={profile.avatar_url} alt="" class="-mt-16 mb-2 h-28 w-28 rounded-full border-4 border-purple-950 object-cover" />
+          ) : (
+            <div class="-mt-16 mb-2 flex h-28 w-28 items-center justify-center rounded-full border-4 border-purple-950 bg-purple-900 text-4xl">⚡</div>
+          )}
           <h1 class="bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">{profile.display_name || profile.username}</h1>
           <p class="text-purple-300/70">@{profile.username}</p>
           {profile.bio && <p class="mt-3 max-w-xl whitespace-pre-wrap">{profile.bio}</p>}

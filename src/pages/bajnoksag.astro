@@ -19,12 +19,13 @@ const userIds = [
   ...new Set(battles.flatMap((b) => [b.host_id, b.opponent_id])),
 ];
 const { data: profileRows } = supabase && userIds.length > 0
-  ? await supabase.from("profiles").select("id, username, display_name").in("id", userIds)
+  ? await supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", userIds)
   : { data: [] };
 const profiles = new Map((profileRows ?? []).map((p) => [p.id, p]));
 const nameOf = (id: string) =>
   profiles.get(id)?.display_name || profiles.get(id)?.username || "Tag";
 const usernameOf = (id: string) => profiles.get(id)?.username ?? "";
+const avatarOf = (id: string) => profiles.get(id)?.avatar_url ?? null;
 
 type Stat = { wins: number; battles: number; points: number };
 const statsFor = (since: Date | null) => {
@@ -73,6 +74,11 @@ const medals = ["👑", "🥈", "🥉"];
           {weekly.map((row, i) => (
             <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
               <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
+              {avatarOf(row.id) ? (
+                <img src={avatarOf(row.id)} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
+              ) : (
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
+              )}
               <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
               <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
             </a>
@@ -85,6 +91,11 @@ const medals = ["👑", "🥈", "🥉"];
         {allTime.map((row, i) => (
           <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
             <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
+            {avatarOf(row.id) ? (
+              <img src={avatarOf(row.id)} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
+            ) : (
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
+            )}
             <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
             <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
           </a>

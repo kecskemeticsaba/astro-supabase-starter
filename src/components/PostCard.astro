@@ -20,9 +20,16 @@ const sunoShortLink = sunoId ? null : extractSunoShortLink(post.content ?? "");
 
 <article data-post data-author-id={post.author?.id ?? ""} class="tesla-card mb-4">
   <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
-    <a href={authorHref} class="font-bold text-purple-300 hover:underline">
-      {authorName}
-      {post.author?.username && <span class="ml-2 font-normal text-purple-300/60">@{post.author.username}</span>}
+    <a href={authorHref} class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
+      {post.author?.avatar_url ? (
+        <img src={post.author.avatar_url} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
+      ) : (
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
+      )}
+      <span>
+        {authorName}
+        {post.author?.username && <span class="ml-2 font-normal text-purple-300/60">@{post.author.username}</span>}
+      </span>
     </a>
     <time class="text-sm text-purple-300/60">{formatDate(post.created_at)}</time>
   </header>

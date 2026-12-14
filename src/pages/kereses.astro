@@ -1,0 +1,35 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Keresés | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🔍 Keresés</h1>
+  <p class="mb-6 text-purple-300/70">
+    Keress tagokat, bejegyzéseket és csoportokat. Ékezet nélkül is működik!
+  </p>
+
+  <p id="msg" class="mb-4 hidden text-sm"></p>
+  <p id="like-msg" class="mb-4 hidden text-sm"></p>
+
+  <input
+    id="search-input"
+    type="search"
+    placeholder="🔍 Keresés név, szó vagy csoport alapján…"
+    autocomplete="off"
+    class="mb-6 w-full rounded-full border-2 border-purple-500/60 bg-purple-950/60 px-5 py-3 text-lg text-purple-100 placeholder:text-purple-300/50 focus:border-fuchsia-400 focus:outline-none"
+  />
+
+  <div id="search-results">
+    <p class="text-purple-300/70">Betöltés…</p>
+  </div>
+</Layout>
+
+<script>
+  import { initSearch } from "../utils/community-client";
+  initSearch();
+</script>

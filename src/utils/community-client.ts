@@ -2,7 +2,14 @@
 // All writes go straight to Supabase with the anon key; Row Level Security
 // (see supabase/migrations) only lets a signed-in user act as themselves.
 import { getSupabase, isSupabaseConfigured } from './database'
-import { slugify } from './community'
+import { slugify, formatDate } from './community'
+import {
+  extractYouTubeId,
+  extractTikTokId,
+  extractTikTokShortLink,
+  extractSunoId,
+  extractSunoShortLink,
+} from './embeds'
 import { Capacitor } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import { App } from '@capacitor/app'
@@ -1770,4 +1777,294 @@ export function initPushNotifications(): void {
       // Böngészőben vagy engedély nélkül csendben kihagyjuk.
     }
   })()
+}
+
+type SearchProfile = MemberProfile & { bio: string | null; created_at: string }
+type SearchGroup = { id: string; name: string; slug: string; description: string | null }
+type SearchPost = {
+  id: string
+  author_id: string
+  content: string | null
+  media_url: string | null
+  media_type: string | null
+  thumbnail_url: string | null
+  price: number | null
+  likes_count: number
+  created_at: string
+  author: MemberProfile | null
+  group: { id: string; name: string; slug: string } | null
+}
+
+const SEARCH_POST_SELECT =
+  'id, author_id, content, media_url, media_type, thumbnail_url, price, likes_count, created_at, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url), group:groups!posts_group_id_fkey(id, name, slug)'
+
+/** Ékezet-érzéketlen összehasonlításhoz (mint a követő-keresőnél). */
+function normalizeSearch(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+
+/** ilike mintába biztonságos keresőszó (vadkártyák és or() elválasztók nélkül). */
+function ilikeTerm(query: string): string {
+  return query.replace(/[%_\\,()*]/g, ' ').trim()
+}
+
+function searchPostCardHtml(post: SearchPost): string {
+  const authorName = post.author?.display_name || post.author?.username || 'Ismeretlen'
+  const authorHref = post.author?.username ? `/profile/${escapeHtml(post.author.username)}` : '#'
+  const avatar = post.author?.avatar_url
+    ? `<img src="${escapeHtml(post.author.avatar_url)}" alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />`
+    : '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>'
+  const content = post.content ?? ''
+  const youTubeId = extractYouTubeId(content)
+  const tikTokId = extractTikTokId(content)
+  const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(content)
+  const sunoId = extractSunoId(content)
+  const sunoShortLink = sunoId ? null : extractSunoShortLink(content)
+  let media = ''
+  if (post.media_url && post.media_type === 'image') {
+    media = `<img src="${escapeHtml(post.media_url)}" alt="" class="mt-3 w-full rounded-xl border border-purple-500/40" loading="lazy" />`
+  } else if (post.media_url && post.media_type === 'video') {
+    media = `<video src="${escapeHtml(post.media_url)}" ${post.thumbnail_url ? `poster="${escapeHtml(post.thumbnail_url)}"` : ''} controls preload="metadata" class="mt-3 w-full rounded-xl border border-purple-500/40"></video>`
+  } else if (post.media_url && post.media_type === 'audio') {
+    media = `<div class="mt-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3"><p class="mb-2 text-sm font-bold text-purple-300">🎵 Hangbejegyzés</p><audio src="${escapeHtml(post.media_url)}" controls preload="metadata" class="w-full"></audio></div>`
+  }
+  let embed = ''
+  if (youTubeId) {
+    embed = `<div class="mt-3 overflow-hidden rounded-xl border border-purple-500/40 bg-black"><div class="relative w-full" style="aspect-ratio: 16 / 9;"><iframe src="https://www.youtube-nocookie.com/embed/${youTubeId}" title="YouTube videó" class="absolute inset-0 h-full w-full" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div></div>`
+  } else if (tikTokId) {
+    embed = `<div class="mt-3 overflow-hidden rounded-xl border border-purple-500/40 bg-black"><iframe src="https://www.tiktok.com/embed/v2/${tikTokId}" title="TikTok videó" class="mx-auto block w-full max-w-[400px]" style="height: 700px;" loading="lazy" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+  } else if (sunoId) {
+    embed = `<div class="mt-3 overflow-hidden rounded-xl border border-purple-500/40 bg-black"><iframe src="https://suno.com/embed/${sunoId}" title="Suno zene" class="block h-[240px] w-full" loading="lazy" allow="encrypted-media; picture-in-picture"></iframe></div>`
+  } else if (sunoShortLink) {
+    embed = `<a href="${escapeHtml(sunoShortLink)}" target="_blank" rel="noopener noreferrer" class="mt-3 block rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 font-bold text-purple-300 hover:border-fuchsia-400">🎵 Suno zene megnyitása ↗</a>`
+  } else if (tikTokShortLink) {
+    embed = `<a href="${escapeHtml(tikTokShortLink)}" target="_blank" rel="noopener noreferrer" class="mt-3 block rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 font-bold text-purple-300 hover:border-fuchsia-400">🎬 TikTok videó megnyitása ↗</a>`
+  }
+  return `<article data-post data-author-id="${escapeHtml(post.author?.id ?? '')}" class="tesla-card mb-4">
+    <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <a href="${authorHref}" class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
+        ${avatar}
+        <span>${escapeHtml(authorName)}${post.author?.username ? `<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(post.author.username)}</span>` : ''}</span>
+      </a>
+      <time class="text-sm text-purple-300/60">${escapeHtml(formatDate(post.created_at))}</time>
+    </header>
+    ${post.group ? `<p class="mb-2 text-sm">Csoport: <a href="/groups/${escapeHtml(post.group.slug)}" class="text-purple-300 hover:underline">${escapeHtml(post.group.name)}</a></p>` : ''}
+    ${post.price != null ? `<p class="mb-2 inline-block rounded-full bg-fuchsia-600 px-3 py-1 font-black text-white">💰 ${post.price.toLocaleString('hu-HU')} Ft</p>` : ''}
+    <p class="whitespace-pre-wrap break-words">${escapeHtml(content)}</p>
+    ${media}${embed}
+    <footer class="mt-3 flex flex-wrap items-center gap-2">
+      <button type="button" class="like-btn rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-red-400" data-post-id="${post.id}" data-liked="false">♥ <span class="like-count">${post.likes_count}</span> kedvelés</button>
+      <button type="button" class="comment-toggle rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400" data-post-id="${post.id}" data-author-id="${post.author_id}">💬 <span class="comment-count">0</span> komment</button>
+      <a href="/bejelentes?post=${post.id}" class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm text-purple-300/80 hover:border-red-400">Jelentés</a>
+    </footer>
+    <section class="comment-box mt-3 hidden border-t border-purple-500/30 pt-3" data-post-id="${post.id}">
+      <div class="comment-list flex flex-col gap-2"></div>
+      <form class="comment-form mt-3 flex gap-2" data-post-id="${post.id}" data-author-id="${post.author_id}">
+        <input type="text" maxlength="500" placeholder="Írj kommentet…" class="comment-input min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+        <button type="submit" class="shrink-0 rounded-full bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500">Küldés</button>
+      </form>
+    </section>
+  </article>`
+}
+
+function searchMemberHtml(member: SearchProfile): string {
+  const avatar = member.avatar_url
+    ? `<img src="${escapeHtml(member.avatar_url)}" alt="" class="h-14 w-14 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />`
+    : '<span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60 text-2xl" aria-hidden="true">⚡</span>'
+  return `<article class="tesla-card mb-4 flex items-center gap-4">
+    ${avatar}
+    <div class="min-w-0 flex-1">
+      <a href="/profile/${escapeHtml(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(member.display_name || member.username)}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(member.username)}</span></a>
+      ${member.bio ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(member.bio)}</p>` : ''}
+    </div>
+    <button type="button" class="follow-btn tesla-btn shrink-0" data-profile-id="${member.id}" data-following="false">Követés</button>
+  </article>`
+}
+
+function searchGroupHtml(group: SearchGroup): string {
+  return `<article class="tesla-card mb-4">
+    <a href="/groups/${escapeHtml(group.slug)}" class="text-lg font-bold text-purple-300 hover:underline">👥 ${escapeHtml(group.name)}</a>
+    ${group.description ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(group.description)}</p>` : ''}
+  </article>`
+}
+
+/** Keresés oldal: gépelés közbeni keresés tagok, bejegyzések és csoportok között.
+ *  Supabase ilike lekérdezés + kliensoldali ékezet-érzéketlen szűrés kombinációja,
+ *  így ékezet nélkül gépelve is talál (pl. „koveto” → „követő”). */
+export function initSearch(): void {
+  const input = el<HTMLInputElement>('search-input')
+  const results = el<HTMLElement>('search-results')
+  if (!input || !results) return
+  const client = getSupabase()
+  if (!client) {
+    results.innerHTML = '<p class="text-purple-300/70">A kereséshez a Supabase beállítása szükséges.</p>'
+    return
+  }
+
+  let requestSeq = 0
+  let debounce: ReturnType<typeof setTimeout> | undefined
+
+  const section = (title: string, body: string): string =>
+    `<h2 class="mb-4 mt-8 text-2xl font-black text-purple-200">${title}</h2>${body}`
+
+  const wireResults = (): void => {
+    initFollowButtons()
+    initLikeButtons()
+    initComments()
+    // Jelöljük, melyik találatot kedvelte már a felhasználó.
+    void (async (): Promise<void> => {
+      const userId = await currentUserId(client)
+      if (!userId) return
+      const buttons = results.querySelectorAll<HTMLButtonElement>('.like-btn')
+      const postIds = [...buttons].map((b) => b.dataset.postId).filter(Boolean) as string[]
+      if (postIds.length === 0) return
+      const { data } = await client
+        .from('post_likes')
+        .select('post_id')
+        .eq('user_id', userId)
+        .in('post_id', postIds)
+      const liked = new Set((data ?? []).map((r) => r.post_id))
+      buttons.forEach((btn) => {
+        if (btn.dataset.postId && liked.has(btn.dataset.postId)) {
+          btn.dataset.liked = 'true'
+          btn.classList.add('text-red-400')
+        }
+      })
+    })()
+  }
+
+  const renderEmpty = async (): Promise<void> => {
+    const seq = ++requestSeq
+    results.innerHTML = '<p class="text-purple-300/70">Betöltés…</p>'
+    const [membersRes, postsRes] = await Promise.all([
+      client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, bio, created_at')
+        .order('created_at', { ascending: false })
+        .limit(10),
+      client
+        .from('posts')
+        .select(SEARCH_POST_SELECT)
+        .order('likes_count', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(5),
+    ])
+    if (seq !== requestSeq) return
+    const members = (membersRes.data ?? []) as SearchProfile[]
+    const posts = (postsRes.data ?? []) as unknown as SearchPost[]
+    results.innerHTML =
+      '<p class="text-purple-300/70">Írj be egy nevet, szót vagy csoportnevet a kereséshez.</p>' +
+      (members.length
+        ? section('🆕 Legújabb tagok', members.map(searchMemberHtml).join(''))
+        : '') +
+      (posts.length
+        ? section('🔥 Népszerű bejegyzések', posts.map(searchPostCardHtml).join(''))
+        : '')
+    wireResults()
+  }
+
+  const renderSearch = async (query: string): Promise<void> => {
+    const seq = ++requestSeq
+    const q = normalizeSearch(query.trim())
+    const term = ilikeTerm(query)
+    results.innerHTML = '<p class="text-purple-300/70">Keresés…</p>'
+
+    const [membersAllRes, membersIlikeRes, postsRecentRes, postsIlikeRes, groupsAllRes, groupsIlikeRes] =
+      await Promise.all([
+        client
+          .from('profiles')
+          .select('id, username, display_name, avatar_url, bio, created_at')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        term
+          ? client
+              .from('profiles')
+              .select('id, username, display_name, avatar_url, bio, created_at')
+              .or(`username.ilike.%${term}%,display_name.ilike.%${term}%`)
+              .limit(20)
+          : Promise.resolve({ data: [] as SearchProfile[] }),
+        client
+          .from('posts')
+          .select(SEARCH_POST_SELECT)
+          .order('created_at', { ascending: false })
+          .limit(200),
+        term
+          ? client
+              .from('posts')
+              .select(SEARCH_POST_SELECT)
+              .ilike('content', `%${term}%`)
+              .order('created_at', { ascending: false })
+              .limit(20)
+          : Promise.resolve({ data: [] as unknown[] }),
+        client.from('groups').select('id, name, slug, description').limit(200),
+        term
+          ? client
+              .from('groups')
+              .select('id, name, slug, description')
+              .or(`name.ilike.%${term}%,description.ilike.%${term}%`)
+              .limit(20)
+          : Promise.resolve({ data: [] as SearchGroup[] }),
+      ])
+    if (seq !== requestSeq) return
+
+    const dedupe = <T extends { id: string }>(rows: T[]): T[] => {
+      const seen = new Set<string>()
+      return rows.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+    }
+
+    const members = dedupe([
+      ...(((membersAllRes.data ?? []) as SearchProfile[]).filter(
+        (m) =>
+          normalizeSearch(m.display_name || '').includes(q) ||
+          normalizeSearch(m.username).includes(q),
+      )),
+      ...((membersIlikeRes.data ?? []) as SearchProfile[]),
+    ]).slice(0, 20)
+
+    const posts = dedupe([
+      ...(((postsRecentRes.data ?? []) as unknown as SearchPost[]).filter((p) =>
+        normalizeSearch(p.content ?? '').includes(q),
+      )),
+      ...((postsIlikeRes.data ?? []) as unknown as SearchPost[]),
+    ]).slice(0, 20)
+
+    const groups = dedupe([
+      ...(((groupsAllRes.data ?? []) as SearchGroup[]).filter(
+        (g) =>
+          normalizeSearch(g.name).includes(q) ||
+          normalizeSearch(g.description ?? '').includes(q),
+      )),
+      ...((groupsIlikeRes.data ?? []) as SearchGroup[]),
+    ]).slice(0, 20)
+
+    if (members.length === 0 && posts.length === 0 && groups.length === 0) {
+      results.innerHTML = `<p class="text-purple-300/70">Nincs találat erre: „${escapeHtml(query.trim())}”. Próbáld más szóval!</p>`
+      return
+    }
+    results.innerHTML =
+      (members.length ? section('👥 Tagok', members.map(searchMemberHtml).join('')) : '') +
+      (posts.length ? section('📝 Bejegyzések', posts.map(searchPostCardHtml).join('')) : '') +
+      (groups.length ? section('👥 Csoportok', groups.map(searchGroupHtml).join('')) : '')
+    wireResults()
+  }
+
+  const params = new URLSearchParams(window.location.search)
+  const initial = params.get('q')?.trim() ?? ''
+  if (initial) {
+    input.value = initial
+    void renderSearch(initial)
+  } else {
+    void renderEmpty()
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(debounce)
+    debounce = setTimeout(() => {
+      const value = input.value.trim()
+      const url = value ? `/kereses?q=${encodeURIComponent(value)}` : '/kereses'
+      window.history.replaceState(null, '', url)
+      if (value) void renderSearch(value)
+      else void renderEmpty()
+    }, 300)
+  })
 }

@@ -47,10 +47,20 @@ export const prerender = false;
       <div class="mt-3 flex flex-wrap justify-center gap-2">
         <button id="btn-timer" class="hidden rounded-full border border-fuchsia-400/70 px-4 py-1 text-sm font-bold text-fuchsia-200 hover:bg-fuchsia-600/30">⏱ Párbaj indítása (3 perc)</button>
       </div>
-      <div id="gift-buttons" class="mt-3 grid grid-cols-2 gap-1.5"></div>
     </div>
 
     <div id="videos" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+
+    <div id="gift-panel" class="mt-4 rounded-xl border border-fuchsia-500/50 bg-purple-950/70 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="font-black text-purple-100">🎁 Ajándékok</p>
+        <p class="text-sm font-bold text-fuchsia-300">Összes kapott pont: <span id="gift-total">0</span></p>
+      </div>
+      <div id="gift-targets" class="mt-2 hidden flex-wrap gap-2"></div>
+      <div id="gift-catalog" class="mt-3 space-y-3"></div>
+      <p id="gift-note" class="mt-2 text-xs text-purple-300/70"></p>
+      <div id="gift-top" class="mt-2 text-sm text-purple-200"></div>
+    </div>
 
     <div class="tesla-card mt-4">
       <p class="mb-2 font-bold text-purple-200">💬 Csevegés</p>
@@ -135,6 +145,48 @@ export const prerender = false;
   const publisherNames = new Map<string, string>();
   let timerInterval: number | undefined;
 
+  // Különleges ajándék-katalógus. A pontok játékpontok: nem pénz és nem token,
+  // vásárolni nem lehet őket.
+  const GIFTS = [
+    { id: "aphrodite", kind: "isten", icon: "💜", name: "Aphrodité", points: 5 },
+    { id: "artemisz", kind: "isten", icon: "🏹", name: "Artemisz", points: 10 },
+    { id: "apollon", kind: "isten", icon: "☀️", name: "Apollón", points: 25 },
+    { id: "athene", kind: "isten", icon: "🦉", name: "Athéné", points: 50 },
+    { id: "aresz", kind: "isten", icon: "⚔️", name: "Árész", points: 100 },
+    { id: "hadesz", kind: "isten", icon: "💀", name: "Hádész", points: 250 },
+    { id: "poszeidon", kind: "isten", icon: "🔱", name: "Poszeidón villámmal", points: 500 },
+    { id: "zeusz", kind: "isten", icon: "👑", name: "Zeusz villámmal", points: 1000 },
+    { id: "kisordog", kind: "ordog", icon: "😈", name: "Kisördög", points: 5 },
+    { id: "demon", kind: "ordog", icon: "👹", name: "Démon", points: 50 },
+    { id: "belzebub", kind: "ordog", icon: "🔥", name: "Belzebub", points: 250 },
+    { id: "lucifer", kind: "ordog", icon: "👿", name: "Lucifer", points: 1000 },
+  ] as const;
+  type Gift = (typeof GIFTS)[number];
+
+  // Ajándékozók állása az adás alatt: küldő azonosító -> név + összes pont.
+  const gifters = new Map<string, { name: string; points: number }>();
+  let giftTargetId = "";
+
+  function giftTotalPoints() {
+    let total = 0;
+    for (const g of gifters.values()) total += g.points;
+    return total;
+  }
+  function recordGifter(senderId: string, senderName: string, points: number) {
+    const prev = gifters.get(senderId);
+    gifters.set(senderId, { name: senderName, points: (prev?.points ?? 0) + points });
+  }
+  function mergeGifters(all: unknown) {
+    if (!all || typeof all !== "object") return;
+    for (const [id, value] of Object.entries(all as Record<string, any>)) {
+      const points = Number(value?.points) || 0;
+      const prev = gifters.get(id);
+      if (!prev || points > prev.points) {
+        gifters.set(id, { name: String(value?.name ?? prev?.name ?? "Valaki"), points });
+      }
+    }
+  }
+
   function showMsg(text: string) {
     msgEl.textContent = text;
     msgEl.classList.remove("hidden");
@@ -201,20 +253,45 @@ export const prerender = false;
   }
 
   let giftTimer: number | undefined;
-  function showGiftAnimation(senderName: string, avatarUrl: string, points: number, targetName: string, selfie = "") {
+  function showGiftAnimation(
+    senderName: string,
+    avatarUrl: string,
+    points: number,
+    targetName: string,
+    selfie = "",
+    giftIcon = "",
+    giftName = "",
+  ) {
     document.getElementById("gift-overlay")?.remove();
     const big = points >= 100;
-    const icon = big ? "👑" : points >= 10 ? "🎁" : "⚡";
+    const huge = points >= 500;
+    const poseidon = giftName === "Poszeidón villámmal" || giftName === "Zeusz villámmal" || points >= 500;
+    const zeusz = giftName === "Zeusz villámmal";
+    const lucifer = giftName === "Lucifer";
+    const icon = giftIcon || (big ? "👑" : points >= 10 ? "🎁" : "⚡");
     const overlay = document.createElement("div");
     overlay.id = "gift-overlay";
     overlay.style.cssText =
-      "position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;pointer-events:none;";
+      "position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;pointer-events:none;" +
+      (lucifer
+        ? "background:radial-gradient(circle at 50% 65%,rgba(249,115,22,0.55),rgba(69,10,10,0.85) 75%);animation:vybe-fire-flicker 0.7s ease-in-out 10;"
+        : poseidon
+          ? "background:radial-gradient(circle at 50% 40%,rgba(56,189,248,0.35),rgba(30,27,75,0.75) 70%);animation:vybe-lightning-flash 0.9s ease-out 3;"
+          : "");
     const card = document.createElement("div");
     card.style.cssText =
       "display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 32px;border-radius:24px;" +
       "background:rgba(46,16,101,0.92);border:2px solid rgba(232,121,249,0.8);color:#fff;text-align:center;" +
       "box-shadow:0 0 40px rgba(217,70,239,0.8);animation:vybe-gift-pop 0.45s ease-out;";
-    const size = big ? 160 : 80;
+    const size = huge ? 200 : big ? 160 : 80;
+    if (huge) {
+      card.style.border = "3px solid #facc15";
+      card.style.boxShadow = "0 0 70px rgba(250,204,21,0.95), 0 0 40px rgba(217,70,239,0.8)";
+    }
+    const giftIconEl = document.createElement("div");
+    giftIconEl.textContent = lucifer ? "🔥👿🔥" : zeusz ? "⚡👑⚡" : poseidon ? "⚡🔱⚡" : icon;
+    giftIconEl.style.cssText = `font-size:${zeusz || lucifer ? 130 : poseidon ? 110 : huge ? 96 : big ? 72 : 44}px;line-height:1;animation:vybe-gift-pop 0.6s ease-out${poseidon ? ",vybe-lightning-shake 0.5s ease-in-out 6" : ""};text-shadow:${lucifer ? "0 0 30px rgba(249,115,22,0.95),0 0 70px rgba(239,68,68,0.9)" : "0 0 30px rgba(250,204,21,0.95),0 0 60px rgba(56,189,248,0.8)"};`;
+    card.appendChild(giftIconEl);
     const faceUrl = selfie || avatarUrl;
     if (faceUrl) {
       const img = document.createElement("img");
@@ -230,7 +307,7 @@ export const prerender = false;
     }
     const title = document.createElement("p");
     title.style.cssText = `font-size:${big ? 30 : 22}px;font-weight:900;margin:0;`;
-    title.textContent = `${icon} +${points}`;
+    title.textContent = giftName ? `${giftName} +${points}` : `${icon} +${points}`;
     const sub = document.createElement("p");
     sub.style.cssText = "font-size:16px;font-weight:700;margin:0;color:#f5d0fe;";
     sub.textContent = `${senderName} ajándékot küldött ${targetName} részére`;
@@ -240,12 +317,15 @@ export const prerender = false;
       const style = document.createElement("style");
       style.id = "vybe-gift-style";
       style.textContent =
-        "@keyframes vybe-gift-pop{0%{transform:scale(0.4);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}";
+        "@keyframes vybe-gift-pop{0%{transform:scale(0.4);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}" +
+        "@keyframes vybe-lightning-flash{0%{filter:brightness(2.4)}35%{filter:brightness(0.85)}60%{filter:brightness(1.9)}100%{filter:brightness(1)}}" +
+        "@keyframes vybe-lightning-shake{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-5px) rotate(-3deg)}75%{transform:translateX(5px) rotate(3deg)}}" +
+        "@keyframes vybe-fire-flicker{0%,100%{filter:brightness(1)}30%{filter:brightness(1.55)}55%{filter:brightness(0.9)}80%{filter:brightness(1.35)}}";
       document.head.appendChild(style);
     }
     document.body.appendChild(overlay);
     window.clearTimeout(giftTimer);
-    giftTimer = window.setTimeout(() => overlay.remove(), big ? 4000 : 2500);
+    giftTimer = window.setTimeout(() => overlay.remove(), zeusz || lucifer ? 10000 : poseidon ? 8000 : huge ? 6000 : big ? 4000 : 2500);
   }
 
   function addChat(name: string, text: string) {
@@ -274,32 +354,132 @@ export const prerender = false;
     document.getElementById("score-name-b")!.textContent = b ? publisherNames.get(b)! : "Várakozás ellenfélre…";
     document.getElementById("score-a")!.textContent = String(a ? scores.get(a) ?? 0 : 0);
     document.getElementById("score-b")!.textContent = String(b ? scores.get(b) ?? 0 : 0);
-    const giftEl = document.getElementById("gift-buttons")!;
-    giftEl.innerHTML = "";
-    for (const id of ids) {
-      const name = publisherNames.get(id)!;
-      for (const [label, points] of [["⚡ +1", 1], ["🎁 +10", 10], ["👑 +100", 100]] as const) {
+    refreshGiftPanel();
+  }
+
+  // Ajándék küldése a kiválasztott félnek (párbajban a támogatott
+  // közvetítőnek, élő adásban a házigazdának).
+  async function sendGift(gift: Gift) {
+    if (!room) return;
+    const targetId = giftTargetId;
+    const targetName = publisherNames.get(targetId) ?? "";
+    if (!targetId || !targetName) return;
+    if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return;
+    // Nagy ajándéknál friss szelfi a saját kameráról (ha van);
+    // nézőként kamera nélkül marad a profilkép.
+    const selfie = gift.points >= 100 ? captureSelfie() : "";
+    recordGifter(myIdentity, myName, gift.points);
+    const giftPayload = {
+      senderId: myIdentity,
+      senderName: myName,
+      avatarUrl: myAvatar,
+      points: gift.points,
+      targetName,
+      selfie,
+      giftName: gift.name,
+      giftIcon: gift.icon,
+    };
+    if (isBattle) {
+      scores.set(targetId, (scores.get(targetId) ?? 0) + gift.points);
+      sendData({
+        type: "score",
+        side: targetId,
+        points: gift.points,
+        all: Object.fromEntries(scores),
+        gifters: Object.fromEntries(gifters),
+        gift: giftPayload,
+      });
+    } else {
+      sendData({ type: "live-gift", gifters: Object.fromEntries(gifters), gift: giftPayload });
+    }
+    showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name);
+    refreshBattleBar();
+    refreshGiftPanel();
+  }
+
+  function refreshGiftPanel() {
+    const totalEl = document.getElementById("gift-total");
+    if (!totalEl) return;
+    totalEl.textContent = String(giftTotalPoints());
+
+    const topEl = document.getElementById("gift-top")!;
+    const top = [...gifters.values()].sort((x, y) => y.points - x.points).slice(0, 5);
+    topEl.innerHTML = top.length
+      ? `<p class="font-bold text-purple-100">🏅 Top ajándékozók</p>` +
+        top
+          .map(
+            (g, i) =>
+              `<p>${["🥇", "🥈", "🥉"][i] ?? "⭐"} ${escapeHtml(g.name)} – ${g.points} pont</p>`,
+          )
+          .join("")
+      : `<p class="text-purple-300/70">Még nem érkezett ajándék ebben az adásban.</p>`;
+
+    const ids = [...publisherNames.keys()];
+    // Alapértelmezett cél: párbajban az első közvetítő, élő adásban a házigazda.
+    if (!ids.includes(giftTargetId)) giftTargetId = ids[0] ?? "";
+
+    const targetsEl = document.getElementById("gift-targets")!;
+    targetsEl.innerHTML = "";
+    if (isBattle && ids.length > 1) {
+      targetsEl.classList.remove("hidden");
+      targetsEl.classList.add("flex");
+      const label = document.createElement("span");
+      label.className = "text-sm font-bold text-purple-200";
+      label.textContent = "Kit támogatsz?";
+      targetsEl.appendChild(label);
+      for (const id of ids) {
         const btn = document.createElement("button");
-        btn.className = "truncate rounded-full border border-purple-400/60 px-2 py-1 text-xs font-bold text-purple-100 hover:bg-purple-600/40";
-        btn.textContent = `${label} ${name}`;
-        btn.onclick = async () => {
-          if (points >= 100 && !(await confirmBigGift(points, name))) return;
-          // Nagy ajándéknál friss szelfi a saját kameráról (ha van);
-          // nézőként kamera nélkül marad a profilkép.
-          const selfie = points >= 100 ? captureSelfie() : "";
-          scores.set(id, (scores.get(id) ?? 0) + points);
-          sendData({
-            type: "score",
-            side: id,
-            points,
-            all: Object.fromEntries(scores),
-            gift: { senderName: myName, avatarUrl: myAvatar, points, targetName: name, selfie },
-          });
-          showGiftAnimation(myName, myAvatar, points, name, selfie);
-          refreshBattleBar();
+        const selected = id === giftTargetId;
+        btn.className =
+          "rounded-full px-3 py-1 text-sm font-bold " +
+          (selected
+            ? "bg-fuchsia-600 text-white shadow-[0_0_14px_rgba(217,70,239,0.8)]"
+            : "border border-purple-400/60 text-purple-100 hover:bg-purple-600/40");
+        btn.textContent = publisherNames.get(id)!;
+        btn.onclick = () => {
+          giftTargetId = id;
+          refreshGiftPanel();
         };
-        giftEl.appendChild(btn);
+        targetsEl.appendChild(btn);
       }
+    } else {
+      targetsEl.classList.add("hidden");
+      targetsEl.classList.remove("flex");
+    }
+
+    const noteEl = document.getElementById("gift-note")!;
+    const iAmHost = !isBattle && giftTargetId === myIdentity;
+    noteEl.textContent = iAmHost
+      ? "A nézők küldhetnek neked ajándékot. A pontok játékpontok, nem pénz."
+      : "A pontok játékpontok, nem pénz és nem token – vásárolni nem lehet őket.";
+
+    const catalogEl = document.getElementById("gift-catalog")!;
+    catalogEl.innerHTML = "";
+    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"]] as const) {
+      const heading = document.createElement("p");
+      heading.className = "mb-1 text-sm font-black text-purple-100";
+      heading.textContent = label;
+      const row = document.createElement("div");
+      row.className = "flex gap-2 overflow-x-auto pb-1";
+      for (const gift of GIFTS.filter((g) => g.kind === kind)) {
+        const btn = document.createElement("button");
+        const special = gift.points >= 500;
+        btn.className =
+          "flex min-w-[92px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-3 font-bold " +
+          (special
+            ? kind === "ordog"
+              ? "border-2 border-red-400/80 bg-gradient-to-b from-red-950 to-purple-950 text-red-100 shadow-[0_0_18px_rgba(239,68,68,0.6)] hover:from-red-900"
+              : "border-2 border-yellow-300/80 bg-gradient-to-b from-indigo-900 to-purple-950 text-yellow-100 shadow-[0_0_18px_rgba(250,204,21,0.55)] hover:from-indigo-800"
+            : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
+          (iAmHost || !giftTargetId ? " cursor-not-allowed opacity-50" : "");
+        btn.disabled = iAmHost || !giftTargetId;
+        btn.innerHTML = `<span class="text-3xl">${gift.icon}</span><span class="text-xs">${escapeHtml(gift.name)}</span><span class="text-xs text-fuchsia-300">${gift.points} pont</span>`;
+        btn.onclick = () => void sendGift(gift);
+        row.appendChild(btn);
+      }
+      const section = document.createElement("div");
+      section.append(heading, row);
+      catalogEl.appendChild(section);
     }
   }
 
@@ -394,6 +574,8 @@ export const prerender = false;
     isBattle = info.room.startsWith("parbaj-");
     isHost = info.publish && (body.battle === true || !body.room);
     scores.clear();
+    gifters.clear();
+    giftTargetId = "";
     videosEl.className = isBattle ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3";
     publisherNames.clear();
     if (info.publish) publisherNames.set(myIdentity, myName);
@@ -417,6 +599,7 @@ export const prerender = false;
           publisherNames.set(participant.identity, participant.name || participant.identity);
           attachVideo(track, participant.identity, participant.name || participant.identity, false);
           refreshBattleBar();
+          refreshGiftPanel();
         } else if (track.kind === "audio") {
           document.body.appendChild(track.attach());
         }
@@ -442,6 +625,28 @@ export const prerender = false;
         try {
           const data = JSON.parse(new TextDecoder().decode(payload));
           if (data.type === "chat") addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "");
+          const showReceivedGift = () => {
+            if (!data.gift || typeof data.gift !== "object") return;
+            const rawSelfie = typeof data.gift.selfie === "string" ? data.gift.selfie : "";
+            const selfie =
+              rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
+                ? rawSelfie
+                : "";
+            showGiftAnimation(
+              String(data.gift.senderName ?? participant?.name ?? "Valaki"),
+              String(data.gift.avatarUrl ?? ""),
+              Number(data.gift.points) || 0,
+              String(data.gift.targetName ?? ""),
+              selfie,
+              String(data.gift.giftIcon ?? ""),
+              String(data.gift.giftName ?? ""),
+            );
+          };
+          if (data.type === "live-gift") {
+            mergeGifters(data.gifters);
+            showReceivedGift();
+            refreshGiftPanel();
+          }
           if (data.type === "score" && typeof data.side === "string") {
             if (data.all && typeof data.all === "object") {
               for (const [k, v] of Object.entries(data.all)) {
@@ -450,21 +655,10 @@ export const prerender = false;
             } else {
               scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
             }
-            if (data.gift && typeof data.gift === "object") {
-              const rawSelfie = typeof data.gift.selfie === "string" ? data.gift.selfie : "";
-              const selfie =
-                rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
-                  ? rawSelfie
-                  : "";
-              showGiftAnimation(
-                String(data.gift.senderName ?? participant?.name ?? "Valaki"),
-                String(data.gift.avatarUrl ?? ""),
-                Number(data.gift.points) || 0,
-                String(data.gift.targetName ?? ""),
-                selfie,
-              );
-            }
+            mergeGifters(data.gifters);
+            showReceivedGift();
             refreshBattleBar();
+            refreshGiftPanel();
           }
           if (data.type === "result" && data.all && typeof data.all === "object") {
             for (const [k, v] of Object.entries(data.all)) scores.set(k, Number(v) || 0);
@@ -510,6 +704,7 @@ export const prerender = false;
     });
     updateViewerCount();
     refreshBattleBar();
+    refreshGiftPanel();
     stageEl.scrollIntoView({ behavior: "smooth" });
 
     publishing = info.publish === true;

@@ -10,7 +10,7 @@ import { isSupabaseConfigured } from "../utils/database";
 export const prerender = false;
 
 const configured = isSupabaseConfigured();
-const posts = await fetchPostsByMediaTypeOrLink("audio", ["youtube.com", "youtu.be"]);
+const posts = await fetchPostsByMediaTypeOrLink("audio", ["youtube.com", "youtu.be", "suno.com"]);
 ---
 
 <Layout title="Zene | VYBE">
@@ -18,19 +18,19 @@ const posts = await fetchPostsByMediaTypeOrLink("audio", ["youtube.com", "youtu.
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎵 Zene</h1>
   <p class="mb-6 text-purple-300/70">
-    A közösség zenéi: feltöltött hangfájlok és YouTube-ról megosztott dalok, a legújabb elöl.
+    A közösség zenéi: feltöltött hangfájlok, YouTube-ról és Sunóról megosztott dalok, a legújabb elöl.
   </p>
 
   <PostForm
     label="Új hangbejegyzés"
-    placeholder="Írj valamit, vagy illessz be egy YouTube-linket…"
+    placeholder="Írj valamit, vagy illessz be egy YouTube- vagy Suno-linket…"
     accept="audio/*"
     fileLabel="Hangfájl csatolása (MP3, WAV, M4A…)"
   />
 
   <div id="audio-list">
     {configured && posts.length === 0 && (
-      <p class="text-purple-300/70">Még nincs zene. Tölts fel egy hangfájlt, vagy oszd meg az első YouTube-dalt!</p>
+      <p class="text-purple-300/70">Még nincs zene. Tölts fel egy hangfájlt, vagy oszd meg az első YouTube- vagy Suno-dalt!</p>
     )}
     {posts.map((post) => <PostCard post={post} />)}
   </div>

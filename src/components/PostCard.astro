@@ -1,7 +1,7 @@
 ---
 import type { PostWithAuthor } from "../utils/community";
 import { formatDate } from "../utils/community";
-import { extractYouTubeId, extractTikTokId, extractTikTokShortLink } from "../utils/embeds";
+import { extractYouTubeId, extractTikTokId, extractTikTokShortLink, extractSunoId, extractSunoShortLink } from "../utils/embeds";
 
 interface Props {
   post: PostWithAuthor;
@@ -14,6 +14,8 @@ const authorHref = post.author?.username ? `/profile/${post.author.username}` : 
 const youTubeId = extractYouTubeId(post.content ?? "");
 const tikTokId = extractTikTokId(post.content ?? "");
 const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(post.content ?? "");
+const sunoId = extractSunoId(post.content ?? "");
+const sunoShortLink = sunoId ? null : extractSunoShortLink(post.content ?? "");
 ---
 
 <article data-post data-author-id={post.author?.id ?? ""} class="tesla-card mb-4">
@@ -71,6 +73,27 @@ const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(post.content ??
         allowfullscreen
       ></iframe>
     </div>
+  )}
+  {sunoId && (
+    <div class="mt-3 overflow-hidden rounded-xl border border-purple-500/40 bg-black">
+      <iframe
+        src={`https://suno.com/embed/${sunoId}`}
+        title="Suno zene"
+        class="block h-[240px] w-full"
+        loading="lazy"
+        allow="encrypted-media; picture-in-picture"
+      ></iframe>
+    </div>
+  )}
+  {sunoShortLink && (
+    <a
+      href={sunoShortLink}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="mt-3 block rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 font-bold text-purple-300 hover:border-fuchsia-400"
+    >
+      🎵 Suno zene megnyitása ↗
+    </a>
   )}
   {tikTokShortLink && (
     <a

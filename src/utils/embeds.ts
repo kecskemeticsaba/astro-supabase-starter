@@ -31,3 +31,18 @@ export function extractTikTokShortLink(content: string): string | null {
   const match = content.match(TIKTOK_SHORT_PATTERN);
   return match ? match[0] : null;
 }
+
+const SUNO_PATTERN = /suno\.com\/song\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
+const SUNO_SHORT_PATTERN = /https?:\/\/suno\.com\/s\/[A-Za-z0-9]+\/?/;
+
+/** Suno dal azonosítója teljes linkből (suno.com/song/<uuid>). */
+export function extractSunoId(content: string): string | null {
+  const match = content.match(SUNO_PATTERN);
+  return match ? match[1] : null;
+}
+
+/** Rövid Suno-megosztólink (suno.com/s/…), ami nem ágyazható be közvetlenül. */
+export function extractSunoShortLink(content: string): string | null {
+  const match = content.match(SUNO_SHORT_PATTERN);
+  return match ? match[0] : null;
+}

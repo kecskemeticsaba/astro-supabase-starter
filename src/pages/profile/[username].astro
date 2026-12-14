@@ -32,14 +32,14 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
   ) : (
     <div>
       {profile.cover_url ? (
-        <img src={profile.cover_url} data-lightbox alt="Borítókép" title="Koppints a nagyításhoz" class="mb-4 h-44 w-full cursor-zoom-in rounded-2xl border border-purple-500/40 object-cover" />
+        <img src={profile.cover_url} data-lightbox={profile.cover_url} alt="Borítókép" title="Koppints a nagyításhoz" class="mb-4 h-44 w-full cursor-zoom-in rounded-2xl border border-purple-500/40 object-cover" />
       ) : (
         <div class="mb-4 h-44 w-full rounded-2xl border border-purple-500/40 bg-gradient-to-r from-purple-950 via-fuchsia-900/60 to-purple-950"></div>
       )}
       <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           {profile.avatar_url ? (
-            <img src={profile.avatar_url} data-lightbox alt="Profilkép" title="Koppints a nagyításhoz" class="-mt-16 mb-2 h-28 w-28 cursor-zoom-in rounded-full border-4 border-purple-950 object-cover" />
+            <img src={profile.avatar_url} data-lightbox={profile.avatar_url} alt="Profilkép" title="Koppints a nagyításhoz" class="-mt-16 mb-2 h-28 w-28 cursor-zoom-in rounded-full border-4 border-purple-950 object-cover" />
           ) : (
             <div class="-mt-16 mb-2 flex h-28 w-28 items-center justify-center rounded-full border-4 border-purple-950 bg-purple-900 text-4xl">⚡</div>
           )}

@@ -2073,7 +2073,15 @@ export function initSearch(): void {
 // koppintva a kép nagyban jelenik meg. Bezárás: koppintás bárhol, ✕, Esc.
 // Dupla koppintás/kattintás nagyít és visszaállít.
 export function initLightbox(): void {
-  if (document.getElementById('vybe-lightbox')) return
+  if (document.documentElement.dataset.vybeLightbox) return
+  document.documentElement.dataset.vybeLightbox = '1'
+  if (!document.body) {
+    document.addEventListener('DOMContentLoaded', () => {
+      delete document.documentElement.dataset.vybeLightbox
+      initLightbox()
+    }, { once: true })
+    return
+  }
   const overlay = document.createElement('div')
   overlay.id = 'vybe-lightbox'
   overlay.style.cssText =

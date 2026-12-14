@@ -27,8 +27,9 @@ import CategoryChips from "./CategoryChips.astro";
 
 <script>
   import { initHeaderAuth, initNotificationBadge, initPushNotifications, initLightbox } from "../utils/community-client";
+  // A képnagyító fusson először, hogy semmilyen más init hibája ne akadályozza.
+  try { initLightbox(); } catch { /* a nagyító nélkül is működik az oldal */ }
   initHeaderAuth();
   initNotificationBadge();
   initPushNotifications();
-  initLightbox();
 </script>

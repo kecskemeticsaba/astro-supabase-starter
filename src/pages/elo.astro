@@ -170,12 +170,26 @@ export const prerender = false;
         btn.onclick = () => {
           if (points >= 100 && !confirm(`Nagy ajándék: ${points} pont ${name} részére. Biztosan elküldöd?`)) return;
           scores.set(id, (scores.get(id) ?? 0) + points);
-          sendData({ type: "score", side: id, points });
+          sendData({ type: "score", side: id, points, all: Object.fromEntries(scores) });
           refreshBattleBar();
         };
         giftEl.appendChild(btn);
       }
     }
+  }
+
+  function showResult() {
+    const resultEl = document.getElementById("battle-result")!;
+    const ids = [...publisherNames.keys()];
+    if (ids.length < 2) return;
+    const [a, b] = ids;
+    const sa = scores.get(a) ?? 0;
+    const sb = scores.get(b) ?? 0;
+    resultEl.textContent =
+      sa === sb
+        ? "🤝 Döntetlen!"
+        : `🏆 Győztes: ${publisherNames.get(sa > sb ? a : b)} (${Math.max(sa, sb)} pont)`;
+    resultEl.classList.remove("hidden");
   }
 
   function startTimer(endsAt: number) {
@@ -188,22 +202,20 @@ export const prerender = false;
       timerEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
       if (left <= 0) {
         window.clearInterval(timerInterval);
-        const ids = [...publisherNames.keys()];
-        if (ids.length >= 2) {
-          const [a, b] = ids;
-          const sa = scores.get(a) ?? 0;
-          const sb = scores.get(b) ?? 0;
-          resultEl.textContent =
-            sa === sb
-              ? "🤝 Döntetlen!"
-              : `🏆 Győztes: ${publisherNames.get(sa > sb ? a : b)} (${Math.max(sa, sb)} pont)`;
-          resultEl.classList.remove("hidden");
-          if (isHost && ids.includes(myIdentity)) {
-            const opponent = a === myIdentity ? b : a;
-            const myScore = a === myIdentity ? sa : sb;
-            const oppScore = a === myIdentity ? sb : sa;
-            void recordBattleResult(opponent, myScore, oppScore);
+        if (isHost) {
+          // A házigazda állása a végleges: elküldi mindenkinek, hogy
+          // mindkét telefonon ugyanaz a győztes jelenjen meg.
+          sendData({ type: "result", all: Object.fromEntries(scores) });
+          showResult();
+          const ids = [...publisherNames.keys()];
+          if (ids.length >= 2 && ids.includes(myIdentity)) {
+            const opponent = ids.find((id) => id !== myIdentity)!;
+            void recordBattleResult(opponent, scores.get(myIdentity) ?? 0, scores.get(opponent) ?? 0);
           }
+        } else {
+          // Az ellenfél a házigazda végleges állását várja; ha nem jön meg,
+          // pár másodperc múlva a saját számai alapján hirdet.
+          window.setTimeout(showResult, 3000);
         }
       }
     }, 500);
@@ -294,8 +306,19 @@ export const prerender = false;
           const data = JSON.parse(new TextDecoder().decode(payload));
           if (data.type === "chat") addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "");
           if (data.type === "score" && typeof data.side === "string") {
-            scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
+            if (data.all && typeof data.all === "object") {
+              for (const [k, v] of Object.entries(data.all)) {
+                scores.set(k, Math.max(scores.get(k) ?? 0, Number(v) || 0));
+              }
+            } else {
+              scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
+            }
             refreshBattleBar();
+          }
+          if (data.type === "result" && data.all && typeof data.all === "object") {
+            for (const [k, v] of Object.entries(data.all)) scores.set(k, Number(v) || 0);
+            refreshBattleBar();
+            showResult();
           }
           if (data.type === "timer" && typeof data.endsAt === "number") startTimer(data.endsAt);
         } catch {}

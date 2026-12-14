@@ -253,6 +253,10 @@ export const prerender = false;
   }
 
   let giftTimer: number | undefined;
+  // Az animált ajándék teljes méretben a fogadó fél kameráján jelenik meg:
+  // párbajban a támogatott fél videócsempéjét, élő adásban a házigazda
+  // csempéjét fedi le. Ha a csempe nem található (pl. a fogadó nincs képen),
+  // teljes képernyős megjelenítésre esik vissza.
   function showGiftAnimation(
     senderName: string,
     avatarUrl: string,
@@ -261,71 +265,121 @@ export const prerender = false;
     selfie = "",
     giftIcon = "",
     giftName = "",
+    targetId = "",
   ) {
     document.getElementById("gift-overlay")?.remove();
     const big = points >= 100;
     const huge = points >= 500;
-    const poseidon = giftName === "Poszeidón villámmal" || giftName === "Zeusz villámmal" || points >= 500;
+    const poseidon = giftName === "Poszeidón villámmal" || giftName === "Zeusz villámmal";
     const zeusz = giftName === "Zeusz villámmal";
     const lucifer = giftName === "Lucifer";
     const icon = giftIcon || (big ? "👑" : points >= 10 ? "🎁" : "⚡");
+    const duration = zeusz || lucifer ? 10000 : poseidon ? 8000 : huge ? 6000 : big ? 4000 : 2500;
+
+    if (!document.getElementById("vybe-gift-style")) {
+      const style = document.createElement("style");
+      style.id = "vybe-gift-style";
+      style.textContent =
+        "@keyframes vybe-gift-pop{0%{transform:scale(0.3);opacity:0}55%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:1}}" +
+        "@keyframes vybe-gift-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-14px) rotate(2deg)}}" +
+        "@keyframes vybe-gift-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}" +
+        "@keyframes vybe-lightning-flash{0%{filter:brightness(2.6)}35%{filter:brightness(0.85)}60%{filter:brightness(2)}100%{filter:brightness(1)}}" +
+        "@keyframes vybe-lightning-shake{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-6px) rotate(-4deg)}75%{transform:translateX(6px) rotate(4deg)}}" +
+        "@keyframes vybe-fire-flicker{0%,100%{filter:brightness(1)}30%{filter:brightness(1.6)}55%{filter:brightness(0.9)}80%{filter:brightness(1.4)}}" +
+        "@keyframes vybe-gift-spark{0%{transform:translateY(0) scale(1);opacity:0}15%{opacity:1}100%{transform:translateY(-46vh) scale(0.3);opacity:0}}" +
+        "@keyframes vybe-gift-in{from{opacity:0}to{opacity:1}}" +
+        "@keyframes vybe-gift-out{to{opacity:0}}";
+      document.head.appendChild(style);
+    }
+
+    const tile = targetId ? document.getElementById(`video-${targetId}`) : null;
+    const tileRect = tile?.getBoundingClientRect();
+    const onTile = Boolean(tile && tileRect && tileRect.width > 40 && tileRect.height > 40);
+    // A méretek a csempéhez igazodnak, hogy párbajban (fél képernyő)
+    // és élő adásban (teljes szélesség) is teljes méretű legyen.
+    const base = onTile ? Math.min(tileRect!.width, tileRect!.height) : Math.min(window.innerWidth, window.innerHeight);
+    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : big ? 0.48 : 0.38));
+    const facePx = Math.round(base * (big ? 0.34 : 0.27));
+
     const overlay = document.createElement("div");
     overlay.id = "gift-overlay";
     overlay.style.cssText =
-      "position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;pointer-events:none;" +
+      (onTile
+        ? "position:absolute;inset:0;z-index:20;border-radius:inherit;overflow:hidden;"
+        : "position:fixed;inset:0;z-index:9998;") +
+      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;" +
+      "pointer-events:none;text-align:center;color:#fff;padding:10px;box-sizing:border-box;" +
+      `animation:vybe-gift-in 0.25s ease-out,vybe-gift-out 0.4s ease-in ${Math.max(0, duration - 400)}ms forwards` +
       (lucifer
-        ? "background:radial-gradient(circle at 50% 65%,rgba(249,115,22,0.55),rgba(69,10,10,0.85) 75%);animation:vybe-fire-flicker 0.7s ease-in-out 10;"
+        ? ",vybe-fire-flicker 0.7s ease-in-out 12;background:radial-gradient(circle at 50% 68%,rgba(249,115,22,0.6),rgba(69,10,10,0.88) 78%);"
         : poseidon
-          ? "background:radial-gradient(circle at 50% 40%,rgba(56,189,248,0.35),rgba(30,27,75,0.75) 70%);animation:vybe-lightning-flash 0.9s ease-out 3;"
-          : "");
-    const card = document.createElement("div");
-    card.style.cssText =
-      "display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 32px;border-radius:24px;" +
-      "background:rgba(46,16,101,0.92);border:2px solid rgba(232,121,249,0.8);color:#fff;text-align:center;" +
-      "box-shadow:0 0 40px rgba(217,70,239,0.8);animation:vybe-gift-pop 0.45s ease-out;";
-    const size = huge ? 200 : big ? 160 : 80;
-    if (huge) {
-      card.style.border = "3px solid #facc15";
-      card.style.boxShadow = "0 0 70px rgba(250,204,21,0.95), 0 0 40px rgba(217,70,239,0.8)";
+          ? ",vybe-lightning-flash 0.9s ease-out 4;background:radial-gradient(circle at 50% 38%,rgba(56,189,248,0.45),rgba(30,27,75,0.82) 72%);"
+          : ";background:radial-gradient(circle at 50% 45%,rgba(168,85,247,0.5),rgba(46,16,101,0.82) 75%);");
+
+    // Szikrák / részecskék az ajándék körül.
+    const sparkCount = huge ? 26 : big ? 18 : 10;
+    for (let i = 0; i < sparkCount; i++) {
+      const spark = document.createElement("span");
+      spark.textContent = lucifer ? "🔥" : poseidon ? "⚡" : "✨";
+      const left = 4 + Math.random() * 92;
+      const bottom = Math.random() * 30;
+      const delay = Math.random() * (duration / 1000) * 0.7;
+      spark.style.cssText =
+        `position:absolute;left:${left}%;bottom:${bottom}%;font-size:${Math.round(base * (0.05 + Math.random() * 0.06))}px;` +
+        `opacity:0;animation:vybe-gift-spark ${1.6 + Math.random() * 1.6}s ease-out ${delay}s infinite;` +
+        `text-shadow:0 0 12px ${lucifer ? "rgba(249,115,22,0.95)" : "rgba(250,204,21,0.95)"};`;
+      overlay.appendChild(spark);
     }
+
     const giftIconEl = document.createElement("div");
-    giftIconEl.textContent = lucifer ? "🔥👿🔥" : zeusz ? "⚡👑⚡" : poseidon ? "⚡🔱⚡" : icon;
-    giftIconEl.style.cssText = `font-size:${zeusz || lucifer ? 130 : poseidon ? 110 : huge ? 96 : big ? 72 : 44}px;line-height:1;animation:vybe-gift-pop 0.6s ease-out${poseidon ? ",vybe-lightning-shake 0.5s ease-in-out 6" : ""};text-shadow:${lucifer ? "0 0 30px rgba(249,115,22,0.95),0 0 70px rgba(239,68,68,0.9)" : "0 0 30px rgba(250,204,21,0.95),0 0 60px rgba(56,189,248,0.8)"};`;
-    card.appendChild(giftIconEl);
+    giftIconEl.textContent = lucifer ? "👿" : zeusz ? "👑" : poseidon ? "🔱" : icon;
+    giftIconEl.style.cssText =
+      `font-size:${iconPx}px;line-height:1.05;position:relative;z-index:2;` +
+      `animation:vybe-gift-pop 0.55s ease-out,vybe-gift-float 2.2s ease-in-out 0.55s infinite` +
+      `${poseidon || lucifer ? ",vybe-lightning-shake 0.5s ease-in-out 0.55s 8" : ""};` +
+      `filter:drop-shadow(0 0 ${Math.round(base * 0.09)}px ${lucifer ? "rgba(249,115,22,0.95)" : poseidon ? "rgba(56,189,248,0.95)" : "rgba(217,70,239,0.9)"});`;
+    overlay.appendChild(giftIconEl);
+
+    // A küldő arca az ajándékon: friss szelfi, vagy profilkép.
+    const faceWrap = document.createElement("div");
+    faceWrap.style.cssText =
+      "position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;" +
+      `margin-top:${-Math.round(iconPx * 0.16)}px;animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`;
     const faceUrl = selfie || avatarUrl;
     if (faceUrl) {
       const img = document.createElement("img");
       img.src = faceUrl;
       img.alt = senderName;
-      img.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:4px solid #e879f9;`;
-      card.appendChild(img);
+      img.style.cssText =
+        `width:${facePx}px;height:${facePx}px;border-radius:50%;object-fit:cover;` +
+        `border:${Math.max(3, Math.round(base * 0.012))}px solid ${huge ? "#facc15" : "#e879f9"};` +
+        `box-shadow:0 0 ${Math.round(base * 0.1)}px rgba(217,70,239,0.9);background:#4c1d95;`;
+      faceWrap.appendChild(img);
     } else {
       const ph = document.createElement("div");
       ph.textContent = "⚡";
-      ph.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${size / 2}px;background:#4c1d95;border:4px solid #e879f9;`;
-      card.appendChild(ph);
+      ph.style.cssText =
+        `width:${facePx}px;height:${facePx}px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
+        `font-size:${Math.round(facePx / 2)}px;background:#4c1d95;border:4px solid #e879f9;`;
+      faceWrap.appendChild(ph);
     }
     const title = document.createElement("p");
-    title.style.cssText = `font-size:${big ? 30 : 22}px;font-weight:900;margin:0;`;
+    title.style.cssText =
+      `font-size:${Math.max(17, Math.round(base * (big ? 0.095 : 0.08)))}px;font-weight:900;margin:0;line-height:1.15;` +
+      "text-shadow:0 2px 14px rgba(0,0,0,0.85);";
     title.textContent = giftName ? `${giftName} +${points}` : `${icon} +${points}`;
     const sub = document.createElement("p");
-    sub.style.cssText = "font-size:16px;font-weight:700;margin:0;color:#f5d0fe;";
+    sub.style.cssText =
+      `font-size:${Math.max(13, Math.round(base * 0.052))}px;font-weight:700;margin:0;color:#f5d0fe;` +
+      "text-shadow:0 2px 10px rgba(0,0,0,0.85);";
     sub.textContent = `${senderName} ajándékot küldött ${targetName} részére`;
-    card.append(title, sub);
-    overlay.appendChild(card);
-    if (!document.getElementById("vybe-gift-style")) {
-      const style = document.createElement("style");
-      style.id = "vybe-gift-style";
-      style.textContent =
-        "@keyframes vybe-gift-pop{0%{transform:scale(0.4);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}" +
-        "@keyframes vybe-lightning-flash{0%{filter:brightness(2.4)}35%{filter:brightness(0.85)}60%{filter:brightness(1.9)}100%{filter:brightness(1)}}" +
-        "@keyframes vybe-lightning-shake{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-5px) rotate(-3deg)}75%{transform:translateX(5px) rotate(3deg)}}" +
-        "@keyframes vybe-fire-flicker{0%,100%{filter:brightness(1)}30%{filter:brightness(1.55)}55%{filter:brightness(0.9)}80%{filter:brightness(1.35)}}";
-      document.head.appendChild(style);
-    }
-    document.body.appendChild(overlay);
+    faceWrap.append(title, sub);
+    overlay.appendChild(faceWrap);
+
+    if (onTile) tile!.appendChild(overlay);
+    else document.body.appendChild(overlay);
     window.clearTimeout(giftTimer);
-    giftTimer = window.setTimeout(() => overlay.remove(), zeusz || lucifer ? 10000 : poseidon ? 8000 : huge ? 6000 : big ? 4000 : 2500);
+    giftTimer = window.setTimeout(() => overlay.remove(), duration);
   }
 
   function addChat(name: string, text: string) {
@@ -374,6 +428,7 @@ export const prerender = false;
       senderName: myName,
       avatarUrl: myAvatar,
       points: gift.points,
+      targetId,
       targetName,
       selfie,
       giftName: gift.name,
@@ -392,7 +447,7 @@ export const prerender = false;
     } else {
       sendData({ type: "live-gift", gifters: Object.fromEntries(gifters), gift: giftPayload });
     }
-    showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name);
+    showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name, targetId);
     refreshBattleBar();
     refreshGiftPanel();
   }
@@ -640,6 +695,9 @@ export const prerender = false;
               selfie,
               String(data.gift.giftIcon ?? ""),
               String(data.gift.giftName ?? ""),
+              // A fogadó csempéje: új kliensnél a gift.targetId, régebbinél
+              // párbajban a score side, élő adásban a házigazda (első közvetítő).
+              String(data.gift.targetId ?? data.side ?? [...publisherNames.keys()][0] ?? ""),
             );
           };
           if (data.type === "live-gift") {

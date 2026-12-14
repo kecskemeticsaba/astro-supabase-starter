@@ -17,9 +17,16 @@ const posts = await fetchPostsByMediaTypeOrLink("audio", ["youtube.com", "youtu.
   <EnvNotice />
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🎵 Zene</h1>
-  <p class="mb-6 text-purple-300/70">
+  <p class="mb-4 text-purple-300/70">
     A közösség zenéi: feltöltött hangfájlok, YouTube-ról és Sunóról megosztott dalok, a legújabb elöl.
   </p>
+
+  <a
+    href="/video-keszites"
+    class="mb-6 block rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-center text-lg font-black text-white shadow-lg shadow-fuchsia-900/50 hover:from-violet-500 hover:to-fuchsia-500"
+  >
+    🎬 Videó készítése zenére
+  </a>
 
   <PostForm
     label="Új hangbejegyzés"

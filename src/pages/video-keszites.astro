@@ -1,0 +1,142 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+import { fetchPostsByMediaType } from "../utils/community";
+
+export const prerender = false;
+
+// Csak feltöltött hangfájlok használhatók háttérzenének (YouTube/Suno link nem).
+const audioPosts = (await fetchPostsByMediaType("audio", 50)).filter(
+  (p) => p.media_type === "audio" && p.media_url,
+);
+---
+
+<Layout title="Videó készítése zenére | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">
+    🎬 Videó készítése zenére
+  </h1>
+  <p class="mb-6 text-purple-300/70">
+    Mint TikTokon: válassz zenét, vedd fel vagy töltsd fel a videót, és a VYBE
+    összerakja neked. A kész videó a 🎬 Videók folyamban jelenik meg.
+  </p>
+
+  <p id="vc-msg" class="mb-4 hidden rounded-2xl border border-purple-500/40 bg-purple-950/60 p-3 text-sm"></p>
+
+  <!-- 1. lépés: zene -->
+  <section class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
+    <h2 class="mb-1 text-xl font-black text-purple-100">1. Válassz zenét 🎵</h2>
+    <p class="mb-3 text-sm text-purple-300/70">
+      Koppints egy zenére a kiválasztáshoz és meghallgatáshoz, vagy tölts fel saját hangfájlt.
+      YouTube- és Suno-link háttérzenének nem használható, csak feltöltött hangfájl működik.
+    </p>
+
+    {audioPosts.length > 0 ? (
+      <div class="mb-3 flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
+        {audioPosts.map((post) => (
+          <button
+            type="button"
+            class="vc-song flex items-center gap-3 rounded-2xl border border-purple-500/40 bg-purple-950/50 p-3 text-left hover:border-fuchsia-400/70"
+            data-url={post.media_url}
+            data-title={post.content}
+          >
+            <span class="vc-song-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg">▶️</span>
+            <span class="min-w-0">
+              <span class="block truncate font-bold text-purple-100">{post.content}</span>
+              <span class="block text-xs text-purple-300/60">@{post.author?.username ?? "tag"}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    ) : (
+      <p class="mb-3 text-sm text-purple-300/70">
+        Még nincs feltöltött zene a VYBE-on. Tölts fel saját hangfájlt lent, vagy előbb tegyél fel zenét a 🎵 Zene oldalon!
+      </p>
+    )}
+
+    <label class="block text-sm font-bold text-purple-200" for="vc-audio-file">Saját hangfájl (MP3, WAV, M4A…)</label>
+    <input
+      id="vc-audio-file"
+      type="file"
+      accept="audio/*"
+      class="mt-1 block w-full rounded-2xl border border-purple-500/40 bg-purple-950/50 p-3 text-sm text-purple-100 file:mr-3 file:rounded-full file:border-0 file:bg-purple-600 file:px-4 file:py-1 file:font-bold file:text-white"
+    />
+    <audio id="vc-audio-preview" controls class="mt-3 hidden w-full"></audio>
+    <p id="vc-music-chosen" class="mt-2 hidden text-sm font-bold text-green-300"></p>
+  </section>
+
+  <!-- 2. lépés: videó -->
+  <section class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
+    <h2 class="mb-1 text-xl font-black text-purple-100">2. A videód 📹</h2>
+    <p class="mb-3 text-sm text-purple-300/70">
+      Vedd fel kamerával (legfeljebb 60 másodperc), vagy tölts fel egy videófájlt a telefonodról.
+    </p>
+
+    <div class="mb-3 flex flex-wrap gap-2">
+      <button type="button" id="vc-cam-start" class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">
+        📷 Kamera bekapcsolása
+      </button>
+      <button type="button" id="vc-cam-record" class="hidden rounded-full bg-red-600 px-4 py-2 font-bold text-white hover:bg-red-500">
+        🔴 Felvétel indítása
+      </button>
+      <button type="button" id="vc-cam-stop" class="hidden rounded-full bg-purple-950 px-4 py-2 font-bold text-white ring-1 ring-purple-400 hover:bg-purple-900">
+        ⏹️ Leállítás
+      </button>
+      <span id="vc-cam-timer" class="hidden items-center rounded-full bg-black/50 px-3 py-2 text-sm font-black text-red-300">0:00 / 1:00</span>
+    </div>
+    <video id="vc-cam-preview" class="mb-3 hidden max-h-[60dvh] w-full rounded-2xl bg-black object-contain" autoplay muted playsinline></video>
+
+    <label class="block text-sm font-bold text-purple-200" for="vc-video-file">Vagy videófájl feltöltése</label>
+    <input
+      id="vc-video-file"
+      type="file"
+      accept="video/*"
+      class="mt-1 block w-full rounded-2xl border border-purple-500/40 bg-purple-950/50 p-3 text-sm text-purple-100 file:mr-3 file:rounded-full file:border-0 file:bg-purple-600 file:px-4 file:py-1 file:font-bold file:text-white"
+    />
+    <video id="vc-video-preview" controls playsinline class="mt-3 hidden max-h-[60dvh] w-full rounded-2xl bg-black object-contain"></video>
+    <p id="vc-video-chosen" class="mt-2 hidden text-sm font-bold text-green-300"></p>
+  </section>
+
+  <!-- 3. lépés: összerakás és közzététel -->
+  <section class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
+    <h2 class="mb-1 text-xl font-black text-purple-100">3. Összerakás és közzététel ✨</h2>
+    <p class="mb-3 text-sm text-purple-300/70">
+      A zene a videó alá kerül, a videó saját hangja halk lesz. Az összerakás a
+      telefonodon történik, valós időben – egy 30 másodperces videó kb. 30 másodpercig készül.
+    </p>
+    <button
+      type="button"
+      id="vc-mix"
+      class="w-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-lg font-black text-white shadow-lg shadow-fuchsia-900/50 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50"
+    >
+      ✨ Videó összerakása zenével
+    </button>
+    <p id="vc-progress" class="mt-2 hidden text-center text-sm font-bold text-purple-200"></p>
+
+    <video id="vc-result" controls playsinline class="mt-3 hidden max-h-[60dvh] w-full rounded-2xl bg-black object-contain"></video>
+
+    <div id="vc-publish-box" class="mt-4 hidden">
+      <label class="block text-sm font-bold text-purple-200" for="vc-title">Cím / leírás</label>
+      <input
+        id="vc-title"
+        type="text"
+        maxlength="300"
+        placeholder="Pl. Tánc a kedvenc zenémre 💜"
+        class="mt-1 w-full rounded-2xl border border-purple-500/40 bg-purple-950/50 p-3 text-purple-100 placeholder:text-purple-300/50"
+      />
+      <button
+        type="button"
+        id="vc-publish"
+        class="mt-3 w-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-lg font-black text-white shadow-lg shadow-fuchsia-900/50 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50"
+      >
+        🚀 Közzététel
+      </button>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import { initVideoCreator } from "../utils/community-client";
+  initVideoCreator();
+</script>

@@ -2321,3 +2321,371 @@ export function initLightbox(): void {
     if (event.key === 'Escape' && overlay.style.display !== 'none') close()
   })
 }
+
+/**
+ * 🎬 Videó készítése zenére (/video-keszites) – TikTok-szerű alkotás:
+ * zene választása a VYBE audio posztjaiból vagy saját hangfájlból,
+ * videó kameráról (max 60 mp) vagy fájlból, majd böngészőben összekeverve
+ * (canvas captureStream + WebAudio + MediaRecorder), végül közzététel
+ * videó posztként. YouTube/Suno link háttérzenének nem használható.
+ */
+export function initVideoCreator(): void {
+  const mixBtn = el<HTMLButtonElement>('vc-mix')
+  if (!mixBtn) return
+  const mixButton: HTMLButtonElement = mixBtn
+  const msg = (text: string, ok = false): void => showMsg('vc-msg', text, ok)
+  const progress = el<HTMLElement>('vc-progress')
+  const setProgress = (text: string): void => {
+    if (!progress) return
+    progress.textContent = text
+    progress.classList.toggle('hidden', !text)
+  }
+
+  let musicUrl: string | null = null // távoli (VYBE) vagy object URL (saját fájl)
+  let musicTitle = ''
+  let videoBlob: Blob | null = null // feltöltött fájl vagy kamera felvétel
+  let resultFile: File | null = null
+  let busy = false
+
+  const audioPreview = el<HTMLAudioElement>('vc-audio-preview')
+  const musicChosen = el<HTMLElement>('vc-music-chosen')
+  const videoPreview = el<HTMLVideoElement>('vc-video-preview')
+  const videoChosen = el<HTMLElement>('vc-video-chosen')
+
+  function chooseMusic(url: string, title: string): void {
+    musicUrl = url
+    musicTitle = title
+    if (audioPreview) {
+      audioPreview.src = url
+      audioPreview.classList.remove('hidden')
+    }
+    if (musicChosen) {
+      musicChosen.textContent = `🎵 Kiválasztott zene: ${title}`
+      musicChosen.classList.remove('hidden')
+    }
+    document.querySelectorAll<HTMLElement>('.vc-song').forEach((btn) => {
+      const active = btn.dataset.url === url
+      btn.style.borderColor = active ? '#e879f9' : ''
+      btn.style.background = active ? 'rgba(112,26,117,0.55)' : ''
+      const icon = btn.querySelector('.vc-song-icon')
+      if (icon) icon.textContent = active ? '🎵' : '▶️'
+    })
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.vc-song').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const url = btn.dataset.url
+      if (!url) return
+      const already = musicUrl === url
+      chooseMusic(url, btn.dataset.title || 'Zene')
+      if (!audioPreview) return
+      if (already && !audioPreview.paused) audioPreview.pause()
+      else void audioPreview.play().catch(() => undefined)
+    })
+  })
+
+  el<HTMLInputElement>('vc-audio-file')?.addEventListener('change', (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('audio/')) return msg('Csak hangfájlt tudsz zenének választani.')
+    if (file.size > 50 * 1024 * 1024) return msg('A hangfájl túl nagy: legfeljebb 50 MB lehet.')
+    chooseMusic(URL.createObjectURL(file), file.name)
+    void audioPreview?.play().catch(() => undefined)
+  })
+
+  function chooseVideo(blob: Blob, label: string): void {
+    videoBlob = blob
+    resultFile = null
+    el<HTMLElement>('vc-publish-box')?.classList.add('hidden')
+    el<HTMLVideoElement>('vc-result')?.classList.add('hidden')
+    if (videoPreview) {
+      videoPreview.src = URL.createObjectURL(blob)
+      videoPreview.classList.remove('hidden')
+    }
+    if (videoChosen) {
+      videoChosen.textContent = `📹 Kiválasztott videó: ${label}`
+      videoChosen.classList.remove('hidden')
+    }
+  }
+
+  el<HTMLInputElement>('vc-video-file')?.addEventListener('change', (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('video/')) return msg('Csak videófájlt tudsz feltölteni.')
+    if (file.size > 50 * 1024 * 1024) return msg('A videófájl túl nagy: legfeljebb 50 MB lehet.')
+    chooseVideo(file, file.name)
+  })
+
+  // --- Kamera felvétel (max 60 mp) ---
+  const camPreview = el<HTMLVideoElement>('vc-cam-preview')
+  const camStartBtn = el<HTMLButtonElement>('vc-cam-start')
+  const camRecordBtn = el<HTMLButtonElement>('vc-cam-record')
+  const camStopBtn = el<HTMLButtonElement>('vc-cam-stop')
+  const camTimer = el<HTMLElement>('vc-cam-timer')
+  let camStream: MediaStream | null = null
+  let camRecorder: MediaRecorder | null = null
+  let camTimerId: number | undefined
+
+  function stopCamera(): void {
+    camStream?.getTracks().forEach((track) => track.stop())
+    camStream = null
+    if (camPreview) {
+      camPreview.srcObject = null
+      camPreview.classList.add('hidden')
+    }
+    camStartBtn?.classList.remove('hidden')
+    camRecordBtn?.classList.add('hidden')
+    camStopBtn?.classList.add('hidden')
+    camTimer?.classList.add('hidden')
+    camTimer?.classList.remove('flex')
+    window.clearInterval(camTimerId)
+  }
+
+  camStartBtn?.addEventListener('click', async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      return msg('A kamera ebben a böngészőben nem érhető el. Tölts fel videófájlt a telefonodról!')
+    }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+        audio: true,
+      })
+    } catch {
+      return msg('Nem sikerült bekapcsolni a kamerát. Engedélyezd a kamera használatát, vagy tölts fel videófájlt!')
+    }
+    if (camPreview) {
+      camPreview.srcObject = camStream
+      camPreview.classList.remove('hidden')
+      void camPreview.play().catch(() => undefined)
+    }
+    camStartBtn.classList.add('hidden')
+    camRecordBtn?.classList.remove('hidden')
+    msg('Kamera kész! Koppints a 🔴 Felvétel indítása gombra.', true)
+  })
+
+  camRecordBtn?.addEventListener('click', () => {
+    if (!camStream) return
+    if (typeof MediaRecorder === 'undefined') {
+      return msg('A felvétel ebben a böngészőben nem támogatott. Tölts fel videófájlt a telefonodról!')
+    }
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) =>
+      MediaRecorder.isTypeSupported(m),
+    )
+    if (!mime) return msg('A felvétel ebben a böngészőben nem támogatott. Tölts fel videófájlt!')
+    const chunks: Blob[] = []
+    camRecorder = new MediaRecorder(camStream, { mimeType: mime, videoBitsPerSecond: 2_500_000 })
+    camRecorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data)
+    }
+    camRecorder.onstop = () => {
+      const blob = new Blob(chunks, { type: mime.split(';')[0] })
+      stopCamera()
+      if (blob.size === 0) return msg('A felvétel nem sikerült, próbáld újra!')
+      chooseVideo(blob, 'kamerával felvett videó')
+      msg('Felvétel kész! Most koppints az ✨ Összerakás gombra.', true)
+    }
+    camRecorder.start(1000)
+    camRecordBtn.classList.add('hidden')
+    camStopBtn?.classList.remove('hidden')
+    camTimer?.classList.remove('hidden')
+    camTimer?.classList.add('flex')
+    const startedAt = Date.now()
+    const tick = (): void => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000)
+      if (camTimer) {
+        camTimer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} / 1:00`
+      }
+      if (seconds >= 60) camRecorder?.stop()
+    }
+    tick()
+    camTimerId = window.setInterval(tick, 250)
+  })
+
+  camStopBtn?.addEventListener('click', () => camRecorder?.stop())
+
+  // --- Összerakás: videó képe + zene hangja egy fájlba ---
+  async function mixVideo(): Promise<void> {
+    if (busy) return
+    if (!musicUrl) return msg('Előbb válassz zenét az 1. lépésben! 🎵')
+    if (!videoBlob) return msg('Előbb vedd fel vagy töltsd fel a videót a 2. lépésben! 📹')
+    if (typeof MediaRecorder === 'undefined') {
+      return msg('Az összerakás ebben a böngészőben nem támogatott. Próbáld a telefon böngészőjében!')
+    }
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) =>
+      MediaRecorder.isTypeSupported(m),
+    )
+    if (!mime) return msg('Az összerakás ebben a böngészőben nem támogatott.')
+
+    busy = true
+    mixButton.disabled = true
+    audioPreview?.pause()
+    videoPreview?.pause()
+    try {
+      setProgress('Előkészítem a zenét és a videót…')
+      // Távoli zenét előbb letöltjük, hogy a keverés biztosan működjön.
+      let musicSrc = musicUrl
+      if (!musicUrl.startsWith('blob:')) {
+        const response = await fetch(musicUrl)
+        if (!response.ok) throw new Error('music-fetch')
+        musicSrc = URL.createObjectURL(await response.blob())
+      }
+      const video = document.createElement('video')
+      video.src = URL.createObjectURL(videoBlob)
+      video.playsInline = true
+      video.crossOrigin = 'anonymous'
+      const audio = document.createElement('audio')
+      audio.src = musicSrc
+      audio.crossOrigin = 'anonymous'
+      await Promise.all([
+        new Promise<void>((resolve, reject) => {
+          video.onloadedmetadata = () => resolve()
+          video.onerror = () => reject(new Error('video-meta'))
+        }),
+        new Promise<void>((resolve, reject) => {
+          audio.onloadedmetadata = () => resolve()
+          audio.onerror = () => reject(new Error('audio-meta'))
+        }),
+      ])
+      const duration = Math.min(
+        Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 60,
+        60,
+      )
+      const scale = Math.min(1, 720 / Math.min(video.videoWidth || 720, video.videoHeight || 720))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(2, Math.round(((video.videoWidth || 720) * scale) / 2) * 2)
+      canvas.height = Math.max(2, Math.round(((video.videoHeight || 1280) * scale) / 2) * 2)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('canvas')
+
+      const stream = canvas.captureStream(30)
+      const audioCtx = new AudioContext()
+      const destination = audioCtx.createMediaStreamDestination()
+      const musicGain = audioCtx.createGain()
+      musicGain.gain.value = 1
+      audioCtx.createMediaElementSource(audio).connect(musicGain).connect(destination)
+      const videoGain = audioCtx.createGain()
+      videoGain.gain.value = 0.15 // a videó saját hangja halk a zene alatt
+      try {
+        audioCtx.createMediaElementSource(video).connect(videoGain).connect(destination)
+      } catch {
+        // Ha a videó hangja nem keverhető, csak a zene szól – az is jó.
+      }
+      destination.stream.getAudioTracks().forEach((track) => stream.addTrack(track))
+
+      const recorder = new MediaRecorder(stream, {
+        mimeType: mime,
+        videoBitsPerSecond: 2_500_000,
+        audioBitsPerSecond: 128_000,
+      })
+      const chunks: Blob[] = []
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data)
+      }
+      const stopped = new Promise<void>((resolve) => {
+        recorder.onstop = () => resolve()
+      })
+
+      setProgress('✨ Összerakom a videót a zenével… 0%')
+      recorder.start(1000)
+      await audioCtx.resume().catch(() => undefined)
+      await Promise.all([video.play(), audio.play()])
+      const startedAt = Date.now()
+      await new Promise<void>((resolve) => {
+        const draw = (): void => {
+          const elapsed = (Date.now() - startedAt) / 1000
+          setProgress(
+            `✨ Összerakom a videót a zenével… ${Math.min(100, Math.round((elapsed / duration) * 100))}%`,
+          )
+          if (video.ended || elapsed >= duration) {
+            resolve()
+            return
+          }
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+          requestAnimationFrame(draw)
+        }
+        draw()
+      })
+      video.pause()
+      audio.pause()
+      recorder.stop()
+      await stopped
+      await audioCtx.close().catch(() => undefined)
+
+      const blob = new Blob(chunks, { type: mime.split(';')[0] })
+      if (blob.size === 0) throw new Error('empty')
+      if (blob.size > 50 * 1024 * 1024) {
+        setProgress('')
+        return msg('A kész videó túl nagy lett (50 MB felett). Próbálj rövidebb videót!')
+      }
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm'
+      resultFile = new File([blob], `vybe-video-zenere-${Date.now()}.${ext}`, {
+        type: mime.split(';')[0],
+      })
+      const result = el<HTMLVideoElement>('vc-result')
+      if (result) {
+        result.src = URL.createObjectURL(blob)
+        result.classList.remove('hidden')
+      }
+      el<HTMLElement>('vc-publish-box')?.classList.remove('hidden')
+      setProgress('')
+      msg('Kész a videód zenével! 🎉 Nézd meg, adj neki címet, és tedd közzé!', true)
+    } catch {
+      setProgress('')
+      msg('Az összerakás nem sikerült. Próbáld újra, vagy válassz másik zenét/videót!')
+    } finally {
+      busy = false
+      mixButton.disabled = false
+    }
+  }
+  mixButton.addEventListener('click', () => void mixVideo())
+
+  // --- Közzététel videó posztként ---
+  const publishBtn = el<HTMLButtonElement>('vc-publish')
+  publishBtn?.addEventListener('click', async () => {
+    if (busy) return
+    if (!resultFile) return msg('Előbb rakd össze a videót az ✨ gombbal!')
+    const client = await requireClient()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) return msg('A közzétételhez jelentkezz be a /auth oldalon.')
+    busy = true
+    publishBtn.disabled = true
+    try {
+      await ensureProfile(client, userId, (await client.auth.getUser()).data.user?.email)
+      setProgress('Feltöltöm a videót…')
+      const ext = (resultFile.name.split('.').pop() || 'mp4').toLowerCase()
+      const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const { error: uploadError } = await client.storage
+        .from('post-media')
+        .upload(path, resultFile, { contentType: resultFile.type, cacheControl: '604800' })
+      if (uploadError) {
+        setProgress('')
+        return msg(`A videó feltöltése nem sikerült: ${uploadError.message}`)
+      }
+      const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
+      const title = (el<HTMLInputElement>('vc-title')?.value ?? '').trim()
+      const { error } = await client.from('posts').insert({
+        author_id: userId,
+        content: title || `🎬 Videó zenére: ${musicTitle || 'VYBE zene'}`,
+        group_id: null,
+        media_url: mediaUrl,
+        media_type: 'video',
+        price: null,
+      })
+      setProgress('')
+      if (error) return msg(`Nem sikerült közzétenni: ${error.message}`)
+      const node = el<HTMLElement>('vc-msg')
+      if (node) {
+        node.innerHTML =
+          '🎉 Közzétéve! A videód ott van a <a href="/videok" style="text-decoration:underline;font-weight:900">🎬 Videók</a> folyamban és a <a href="/feed" style="text-decoration:underline;font-weight:900">hírfolyamban</a> is.'
+        node.classList.remove('hidden')
+        node.style.color = '#4ade80'
+      }
+      publishBtn.disabled = true
+      publishBtn.textContent = '✅ Közzétéve'
+    } finally {
+      busy = false
+      if (publishBtn.textContent !== '✅ Közzétéve') publishBtn.disabled = false
+    }
+  })
+}

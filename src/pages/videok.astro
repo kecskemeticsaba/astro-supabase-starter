@@ -23,6 +23,13 @@ const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
     Lapozz felfelé a videók között! Koppints a videóra a hanghoz.
   </p>
 
+  <a
+    href="/video-keszites"
+    class="mb-6 block rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-center text-lg font-black text-white shadow-lg shadow-fuchsia-900/50 hover:from-violet-500 hover:to-fuchsia-500"
+  >
+    🎬 Videó készítése zenére
+  </a>
+
   {uploaded.length > 0 ? (
     <div id="video-feed" class="mb-8 h-[76dvh] snap-y snap-mandatory overflow-y-auto rounded-2xl border border-purple-500/40 bg-black">
       {uploaded.map((post) => (

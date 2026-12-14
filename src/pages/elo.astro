@@ -417,7 +417,10 @@ export const prerender = false;
     if (!room) return;
     const targetId = giftTargetId;
     const targetName = publisherNames.get(targetId) ?? "";
-    if (!targetId || !targetName) return;
+    // Saját magának senki nem küldhet ajándékot: az animáció mindig
+    // a másik fél (párbajban az ellenfél, élő adásban a házigazda)
+    // kameráján jelenik meg.
+    if (!targetId || !targetName || targetId === myIdentity) return;
     if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return;
     // Nagy ajándéknál friss szelfi a saját kameráról (ha van);
     // nézőként kamera nélkül marad a profilkép.
@@ -470,19 +473,28 @@ export const prerender = false;
       : `<p class="text-purple-300/70">Még nem érkezett ajándék ebben az adásban.</p>`;
 
     const ids = [...publisherNames.keys()];
-    // Alapértelmezett cél: párbajban az első közvetítő, élő adásban a házigazda.
-    if (!ids.includes(giftTargetId)) giftTargetId = ids[0] ?? "";
+    // Alapértelmezett cél: párbajban az ellenfél (soha nem saját magunk –
+    // a saját azonosítónk kerül be elsőként a közvetítők közé, ezért
+    // ids[0] saját magunkra célzott), élő adásban a házigazda.
+    // Nézőként párbajban bármelyik fél választható, alapból az első.
+    const iAmPublisher = ids.includes(myIdentity);
+    const selectableIds = iAmPublisher ? ids.filter((id) => id !== myIdentity) : ids;
+    if (!selectableIds.includes(giftTargetId)) {
+      giftTargetId = isBattle
+        ? (selectableIds[0] ?? "")
+        : (ids.find((id) => id !== myIdentity) ?? ids[0] ?? "");
+    }
 
     const targetsEl = document.getElementById("gift-targets")!;
     targetsEl.innerHTML = "";
-    if (isBattle && ids.length > 1) {
+    if (isBattle && selectableIds.length > 1) {
       targetsEl.classList.remove("hidden");
       targetsEl.classList.add("flex");
       const label = document.createElement("span");
       label.className = "text-sm font-bold text-purple-200";
       label.textContent = "Kit támogatsz?";
       targetsEl.appendChild(label);
-      for (const id of ids) {
+      for (const id of selectableIds) {
         const btn = document.createElement("button");
         const selected = id === giftTargetId;
         btn.className =
@@ -506,7 +518,9 @@ export const prerender = false;
     const iAmHost = !isBattle && giftTargetId === myIdentity;
     noteEl.textContent = iAmHost
       ? "A nézők küldhetnek neked ajándékot. A pontok játékpontok, nem pénz."
-      : "A pontok játékpontok, nem pénz és nem token – vásárolni nem lehet őket.";
+      : isBattle && !giftTargetId
+        ? "Várakozás ellenfélre – ajándékot akkor küldhetsz, ha csatlakozott."
+        : "A pontok játékpontok, nem pénz és nem token – vásárolni nem lehet őket.";
 
     const catalogEl = document.getElementById("gift-catalog")!;
     catalogEl.innerHTML = "";
@@ -696,8 +710,14 @@ export const prerender = false;
               String(data.gift.giftIcon ?? ""),
               String(data.gift.giftName ?? ""),
               // A fogadó csempéje: új kliensnél a gift.targetId, régebbinél
-              // párbajban a score side, élő adásban a házigazda (első közvetítő).
-              String(data.gift.targetId ?? data.side ?? [...publisherNames.keys()][0] ?? ""),
+              // párbajban a score side, élő adásban a házigazda (az első
+              // közvetítő, aki nem a küldő).
+              String(
+                data.gift.targetId ??
+                  data.side ??
+                  [...publisherNames.keys()].find((id) => id !== data.gift.senderId) ??
+                  "",
+              ),
             );
           };
           if (data.type === "live-gift") {

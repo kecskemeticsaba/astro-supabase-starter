@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "70837125303",
+    "project_id": "trendter-724b6",
+    "storage_bucket": "trendter-724b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70837125303:android:18f024eb9d80ab881b0d32",
+        "android_client_info": {
+          "package_name": "com.kecskemeticsaba.vybe"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnbWcb3R_ElAW27E1DskHlxTmrkpOGUPk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

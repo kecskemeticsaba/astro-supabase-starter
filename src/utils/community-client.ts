@@ -1257,6 +1257,20 @@ export async function notify(
     type,
     post_id: postId,
   })
+  // Push értesítés a címzett telefonjára (a szerver küldi, ha be van állítva).
+  try {
+    const { data } = await client.auth.getSession()
+    if (data.session) {
+      await fetch('/api/push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${data.session.access_token}`,
+        },
+        body: JSON.stringify({ recipientId: userId, type }),
+      })
+    }
+  } catch {}
 }
 
 /** Élő indításakor minden követő értesítést kap. */
@@ -1671,5 +1685,37 @@ export function initMessages(): void {
         })
         .join('') +
       '</div>'
+  })()
+}
+
+/** Push értesítések az Android appban: engedély, token mentése, koppintás-kezelés. */
+export function initPushNotifications(): void {
+  void (async (): Promise<void> => {
+    try {
+      const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+      if (!cap?.isNativePlatform?.()) return
+      const { PushNotifications } = await import('@capacitor/push-notifications')
+      const perm = await PushNotifications.requestPermissions()
+      if (perm.receive !== 'granted') return
+      await PushNotifications.register()
+      PushNotifications.addListener('registration', async (token) => {
+        const client = getSupabase()
+        if (!client) return
+        const userId = await currentUserId(client)
+        if (!userId) return
+        await client
+          .from('device_tokens')
+          .upsert(
+            { user_id: userId, token: token.value, platform: 'android', updated_at: new Date().toISOString() },
+            { onConflict: 'token' },
+          )
+      })
+      PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const url = (action.notification.data as { url?: string } | undefined)?.url
+        if (url && url.startsWith('/')) window.location.href = url
+      })
+    } catch {
+      // Böngészőben vagy engedély nélkül csendben kihagyjuk.
+    }
   })()
 }

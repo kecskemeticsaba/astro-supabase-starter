@@ -60,6 +60,7 @@ export const prerender = false;
       <div id="gift-catalog" class="mt-3 space-y-3"></div>
       <p id="gift-note" class="mt-2 text-xs text-purple-300/70"></p>
       <div id="gift-top" class="mt-2 text-sm text-purple-200"></div>
+      <div id="troll-top" class="mt-2 text-sm text-lime-200"></div>
     </div>
 
     <div class="tesla-card mt-4">
@@ -170,6 +171,7 @@ export const prerender = false;
     { id: "banan", kind: "mem", icon: "🍌", name: "Banán", points: 5 },
     { id: "budos-zokni", kind: "mem", icon: "🧦", name: "Büdös zokni", points: 10 },
     { id: "fing", kind: "mem", icon: "💨", name: "Fing", points: 15 },
+    { id: "fing-arcba", kind: "mem", icon: "💨", name: "Fing az arcba", points: 40 },
     { id: "bohoc", kind: "mem", icon: "🤡", name: "Bohóc", points: 25 },
     { id: "beka", kind: "mem", icon: "🐸", name: "Béka", points: 30 },
     { id: "paradicsom", kind: "mem", icon: "🍅", name: "Paradicsomdobás", points: 50 },
@@ -200,6 +202,31 @@ export const prerender = false;
         gifters.set(id, { name: String(value?.name ?? prev?.name ?? "Valaki"), points });
       }
     }
+  }
+
+  // Troll ranglista: ki hány mém ajándékot kapott ebben az adásban.
+  // Mém ajándékot csak az kaphat, aki már szerepel a ranglistán
+  // (kiérdemelte), kivéve az elsőt: az bárkinek küldhető, és utána
+  // ő kerül fel a listára, onnantól ő a troll célpont.
+  const trolls = new Map<string, { name: string; count: number }>();
+  function recordTroll(targetId: string, targetName: string) {
+    if (!targetId) return;
+    const prev = trolls.get(targetId);
+    trolls.set(targetId, { name: targetName || prev?.name || "Valaki", count: (prev?.count ?? 0) + 1 });
+  }
+  function mergeTrolls(all: unknown): boolean {
+    if (!all || typeof all !== "object") return false;
+    for (const [id, value] of Object.entries(all as Record<string, any>)) {
+      const count = Number(value?.count) || 0;
+      const prev = trolls.get(id);
+      if (!prev || count > prev.count) {
+        trolls.set(id, { name: String(value?.name ?? prev?.name ?? "Valaki"), count });
+      }
+    }
+    return true;
+  }
+  function trollEligible(targetId: string) {
+    return trolls.size === 0 || trolls.has(targetId);
   }
 
   function showMsg(text: string) {
@@ -294,10 +321,11 @@ export const prerender = false;
     const puszi = giftName === "Puszi";
     const heartRain = giftName === "Szívzápor";
     // Mém ajándékok: játékos trollkodás vicces animációkkal.
-    const memeNames = ["Banán", "Büdös zokni", "Fing", "Bohóc", "Béka", "Paradicsomdobás", "Kaki", "UFO-elrablás"];
+    const memeNames = ["Banán", "Büdös zokni", "Fing", "Fing az arcba", "Bohóc", "Béka", "Paradicsomdobás", "Kaki", "UFO-elrablás"];
     const meme = memeNames.includes(giftName);
     const ufo = giftName === "UFO-elrablás";
-    const stink = giftName === "Büdös zokni" || giftName === "Fing";
+    const faceFart = giftName === "Fing az arcba";
+    const stink = giftName === "Büdös zokni" || giftName === "Fing" || faceFart;
     const icon = giftIcon || (big ? "👑" : points >= 10 ? "🎁" : "⚡");
     const duration =
       zeusz || lucifer ? 10000
@@ -305,7 +333,7 @@ export const prerender = false;
       : heartRain ? 6000
       : huge ? 6000
       : ufo ? 6000
-      : puszi ? 5000
+      : puszi || faceFart ? 5000
       : cute || meme ? 4500
       : big ? 4000
       : 2500;
@@ -341,6 +369,9 @@ export const prerender = false;
         "@keyframes vybe-ufo-hover{0%,100%{transform:translate(-8%,0) rotate(-3deg)}50%{transform:translate(8%,-6%) rotate(3deg)}}" +
         "@keyframes vybe-ufo-beam{0%,100%{opacity:0.35}50%{opacity:0.85}}" +
         "@keyframes vybe-ufo-rise{0%{transform:translateY(30%) scale(1);opacity:0}20%{opacity:1}100%{transform:translateY(-58%) scale(0.35);opacity:0}}" +
+        // Fing az arcba: a küldő arca odamegy a fogadóhoz, megfordul
+        // (tükröződik), rázkódik, miközben a felhő robban, majd visszajön.
+        "@keyframes vybe-face-fart{0%{transform:translate(-55%,30%) scale(0.7) rotate(-8deg);opacity:0}16%{opacity:1}38%{transform:translate(14%,-12%) scale(1.05) rotate(4deg);opacity:1}48%{transform:translate(14%,-12%) scale(-1.05,1.05) rotate(-4deg)}56%{transform:translate(18%,-16%) scale(-1.12,0.92) rotate(3deg)}64%{transform:translate(12%,-10%) scale(-1.05,1.05) rotate(-3deg)}80%{transform:translate(-16%,14%) scale(0.92) rotate(-4deg);opacity:1}100%{transform:translate(0,0) scale(1) rotate(0deg);opacity:1}}" +
         "@keyframes vybe-gift-in{from{opacity:0}to{opacity:1}}" +
         "@keyframes vybe-gift-out{to{opacity:0}}";
       document.head.appendChild(style);
@@ -352,9 +383,9 @@ export const prerender = false;
     // A méretek a csempéhez igazodnak, hogy párbajban (fél képernyő)
     // és élő adásban (teljes szélesség) is teljes méretű legyen.
     const base = onTile ? Math.min(tileRect!.width, tileRect!.height) : Math.min(window.innerWidth, window.innerHeight);
-    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : puszi ? 0.34 : cute || meme ? 0.52 : big ? 0.48 : 0.38));
-    // Puszinál a küldő arca a főszereplő: nagyban jelenik meg.
-    const facePx = Math.round(base * (puszi ? 0.52 : cute || meme ? 0.32 : big ? 0.34 : 0.27));
+    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : puszi || faceFart ? 0.34 : cute || meme ? 0.52 : big ? 0.48 : 0.38));
+    // Puszinál és a Fing az arcba ajándéknál a küldő arca a főszereplő.
+    const facePx = Math.round(base * (puszi || faceFart ? 0.52 : cute || meme ? 0.32 : big ? 0.34 : 0.27));
 
     const overlay = document.createElement("div");
     overlay.id = "gift-overlay";
@@ -385,6 +416,7 @@ export const prerender = false;
       "Banán": ["🍌", "😆", "💫"],
       "Büdös zokni": ["🧦", "💚", "🤢"],
       "Fing": ["💨", "💚", "😆"],
+      "Fing az arcba": ["💨", "💚", "🤢", "😂"],
       "Bohóc": ["🤡", "🎈", "😂"],
       "Béka": ["🐸", "💚", "🫧"],
       "Paradicsomdobás": ["🍅", "💥", "😆"],
@@ -458,6 +490,30 @@ export const prerender = false;
         overlay.appendChild(cloud);
       }
     }
+    if (faceFart) {
+      // A megfordulás pillanatában zöld fingfelhő robban a fogadó arcán.
+      for (let i = 0; i < 9; i++) {
+        const puff = document.createElement("span");
+        puff.textContent = i % 3 === 0 ? "💨" : i % 3 === 1 ? "💚" : "🤢";
+        const angle = (i / 9) * Math.PI * 2;
+        const dist = base * (0.3 + Math.random() * 0.22);
+        puff.style.cssText =
+          `position:absolute;left:56%;top:34%;z-index:3;font-size:${Math.round(base * (0.12 + Math.random() * 0.1))}px;` +
+          `--dx:${Math.round(Math.cos(angle) * dist)}px;--dy:${Math.round(Math.sin(angle) * dist)}px;opacity:0;` +
+          `animation:vybe-meme-splat 1.6s ease-out ${2.1 + i * 0.07}s 2;` +
+          "text-shadow:0 0 16px rgba(132,204,22,0.95);";
+        overlay.appendChild(puff);
+      }
+      const bigCloud = document.createElement("div");
+      const cloudSize = Math.round(base * 0.85);
+      bigCloud.style.cssText =
+        `position:absolute;left:calc(58% - ${Math.round(cloudSize / 2)}px);top:calc(36% - ${Math.round(cloudSize / 2)}px);z-index:2;width:${cloudSize}px;height:${cloudSize}px;` +
+        "border-radius:50%;pointer-events:none;" +
+        "background:radial-gradient(circle,rgba(132,204,22,0.9),rgba(77,124,15,0.35) 60%,transparent 75%);" +
+        `filter:blur(${Math.round(base * 0.035)}px);opacity:0;` +
+        "animation:vybe-meme-cloud 2.2s ease-out 2s 2;";
+      overlay.appendChild(bigCloud);
+    }
     if (giftName === "Paradicsomdobás") {
       for (let i = 0; i < 10; i++) {
         const splat = document.createElement("span");
@@ -523,7 +579,9 @@ export const prerender = false;
       // megérinti/puszit ad (szívek pattannak ki), majd visszahúzódik.
       (cute
         ? `animation:vybe-face-kiss 3.6s ease-in-out 0.2s both,vybe-gift-pulse 1.6s ease-in-out 3.9s infinite;`
-        : meme
+        : faceFart
+          ? `animation:vybe-face-fart 4.2s ease-in-out 0.2s both,vybe-meme-wobble 0.9s ease-in-out 4.5s infinite;`
+          : meme
           ? `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-meme-wobble 0.9s ease-in-out 0.8s infinite;`
           : `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`);
     const faceUrl = selfie || avatarUrl;
@@ -602,11 +660,23 @@ export const prerender = false;
     // a másik fél (párbajban az ellenfél, élő adásban a házigazda)
     // kameráján jelenik meg.
     if (!targetId || !targetName || targetId === myIdentity) return;
+    // Mém ajándékot csak az kaphat, aki már kiérdemelte a troll
+    // ranglistát (kapott már mém ajándékot). Az első mém ajándék
+    // bárkinek küldhető, utána ő a troll célpont.
+    if (gift.kind === "mem" && !trollEligible(targetId)) {
+      const trollNames = [...trolls.values()].map((t) => t.name).join(", ");
+      showMsg(
+        `🤣 Mém ajándékot csak az kaphat, aki már szerepel a troll ranglistán. Most ${trollNames} a kiérdemelt troll célpont – neki küldhetsz mém ajándékot.`,
+      );
+      return;
+    }
     if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return;
-    // Nagy ajándéknál és a Puszi ajándéknál friss szelfi a saját
-    // kameráról (ha van), hogy a küldő pontos arca adjon puszit;
-    // nézőként kamera nélkül marad a profilkép.
-    const selfie = gift.points >= 100 || gift.id === "puszi" ? captureSelfie() : "";
+    // Nagy ajándéknál, a Puszinál és a Fing az arcba ajándéknál friss
+    // szelfi a saját kameráról (ha van), hogy a küldő pontos arca
+    // jelenjen meg; nézőként kamera nélkül marad a profilkép.
+    const selfie =
+      gift.points >= 100 || gift.id === "puszi" || gift.id === "fing-arcba" ? captureSelfie() : "";
+    if (gift.kind === "mem") recordTroll(targetId, targetName);
     recordGifter(myIdentity, myName, gift.points);
     const giftPayload = {
       senderId: myIdentity,
@@ -627,10 +697,16 @@ export const prerender = false;
         points: gift.points,
         all: Object.fromEntries(scores),
         gifters: Object.fromEntries(gifters),
+        trolls: Object.fromEntries(trolls),
         gift: giftPayload,
       });
     } else {
-      sendData({ type: "live-gift", gifters: Object.fromEntries(gifters), gift: giftPayload });
+      sendData({
+        type: "live-gift",
+        gifters: Object.fromEntries(gifters),
+        trolls: Object.fromEntries(trolls),
+        gift: giftPayload,
+      });
     }
     showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name, targetId);
     refreshBattleBar();
@@ -653,6 +729,20 @@ export const prerender = false;
           )
           .join("")
       : `<p class="text-purple-300/70">Még nem érkezett ajándék ebben az adásban.</p>`;
+
+    const trollEl = document.getElementById("troll-top");
+    if (trollEl) {
+      const trollList = [...trolls.values()].sort((x, y) => y.count - x.count);
+      trollEl.innerHTML = trollList.length
+        ? `<p class="font-bold text-lime-100">🏆 Troll ranglista</p>` +
+          trollList
+            .map(
+              (t, i) =>
+                `<p>${i === 0 ? "👑🤣" : "🤣"} ${escapeHtml(t.name)} – ${t.count} mém ajándékot kapott</p>`,
+            )
+            .join("")
+        : `<p class="text-lime-200/70">🏆 Troll ranglista: még senki nem érdemelte ki – az első mém ajándék bárkinek küldhető!</p>`;
+    }
 
     const ids = [...publisherNames.keys()];
     // Alapértelmezett cél: párbajban az ellenfél (soha nem saját magunk –
@@ -733,7 +823,17 @@ export const prerender = false;
         row.appendChild(btn);
       }
       const section = document.createElement("div");
-      section.append(heading, row);
+      section.appendChild(heading);
+      if (kind === "mem") {
+        const hint = document.createElement("p");
+        hint.className = "mb-1 text-xs text-lime-200/80";
+        hint.textContent =
+          trolls.size === 0
+            ? "🤣 Az első mém ajándék bárkinek küldhető – utána ő kerül fel a troll ranglistára, és csak ő kaphat mém ajándékot."
+            : `🤣 Mém ajándékot csak a troll ranglistán szereplő kaphat: ${[...trolls.values()].map((t) => t.name).join(", ")}.`;
+        section.appendChild(hint);
+      }
+      section.appendChild(row);
       catalogEl.appendChild(section);
     }
   }
@@ -830,6 +930,7 @@ export const prerender = false;
     isHost = info.publish && (body.battle === true || !body.room);
     scores.clear();
     gifters.clear();
+    trolls.clear();
     giftTargetId = "";
     videosEl.className = isBattle ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3";
     publisherNames.clear();
@@ -906,8 +1007,21 @@ export const prerender = false;
               ),
             );
           };
+          // Troll ranglista szinkron; régi kliensnél (nincs trolls mező)
+          // a mém ajándékból számoljuk a fogadót.
+          const syncTrolls = () => {
+            if (mergeTrolls(data.trolls)) return;
+            const memeGiftNames: string[] = GIFTS.filter((g) => g.kind === "mem").map((g) => g.name);
+            if (data.gift && memeGiftNames.includes(String(data.gift.giftName ?? ""))) {
+              recordTroll(
+                String(data.gift.targetId ?? data.side ?? ""),
+                String(data.gift.targetName ?? ""),
+              );
+            }
+          };
           if (data.type === "live-gift") {
             mergeGifters(data.gifters);
+            syncTrolls();
             showReceivedGift();
             refreshGiftPanel();
           }
@@ -920,6 +1034,7 @@ export const prerender = false;
               scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
             }
             mergeGifters(data.gifters);
+            syncTrolls();
             showReceivedGift();
             refreshBattleBar();
             refreshGiftPanel();

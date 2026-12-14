@@ -101,6 +101,37 @@
     @apply bg-purple-800/70;
     text-decoration: none;
   }
+  /* Kiemelt Videok gomb a fejlecben: gradiens, neon feny, pulzalas. */
+  .chip-nav-videos {
+    @apply border-fuchsia-400/80 bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-5 py-2 text-white;
+    box-shadow: 0 0 18px rgba(217, 70, 239, 0.65), 0 0 36px rgba(157, 78, 221, 0.4);
+    animation: tesla-pulse 1.8s ease-in-out infinite;
+  }
+  .chip-nav-videos:hover {
+    @apply bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500;
+    text-decoration: none;
+  }
+  /* Kiemelt Videok kategoria-chip: nagyobb ikon, gradiens hatter. */
+  .vybe-chip-featured .vybe-chip-icon {
+    @apply h-14 w-14 rounded-2xl border-fuchsia-400/80 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 text-white;
+    box-shadow: 0 0 22px rgba(217, 70, 239, 0.7), 0 0 44px rgba(157, 78, 221, 0.45);
+    animation: tesla-pulse 1.8s ease-in-out infinite;
+  }
+  .vybe-chip-featured .vybe-chip-icon svg {
+    @apply h-8 w-8;
+  }
+  .vybe-chip-featured span:last-child {
+    @apply text-sm font-black text-fuchsia-200;
+  }
+  /* Mobil also navigacio kozepso, kiemelt Videok gombja. */
+  .bottom-nav-videos {
+    @apply -mt-9 flex flex-col items-center gap-0.5 rounded-2xl border border-fuchsia-400/80 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-2 text-white;
+    box-shadow: 0 0 22px rgba(217, 70, 239, 0.75), 0 6px 24px rgba(157, 78, 221, 0.5);
+    animation: tesla-pulse 1.8s ease-in-out infinite;
+  }
+  .bottom-nav-videos:hover {
+    text-decoration: none;
+  }
   /* Belepo oldal: lila holdas-varos hatterkep sotet fedessel. */
   body.auth-page {
     background:

@@ -171,8 +171,37 @@ export const prerender = false;
 
   // Ajándék-animáció: a küldő arca (profilképe), neve és az ajándék
   // ikonja jelenik meg látványosan mindkét félnél pár másodpercre.
+  // Friss szelfi a saját kamera képkockájáról nagy ajándékhoz.
+  // Csak az animációban él: nem mentjük és nem töltjük fel sehova.
+  function captureSelfie(): string {
+    try {
+      const video = document.querySelector<HTMLVideoElement>(
+        `#video-${CSS.escape(myIdentity)} video`,
+      );
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return "";
+      const side = Math.min(video.videoWidth, video.videoHeight);
+      const sx = (video.videoWidth - side) / 2;
+      const sy = (video.videoHeight - side) / 2;
+      // Adaptív méret/minőség, hogy a data URL biztosan kicsi maradjon
+      // a LiveKit data-channel üzenethez (cél: 12 KB alatt).
+      for (const [size, quality] of [[160, 0.6], [128, 0.5], [96, 0.45], [80, 0.4]] as const) {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return "";
+        ctx.drawImage(video, sx, sy, side, side, 0, 0, size, size);
+        const url = canvas.toDataURL("image/jpeg", quality);
+        if (url.length < 12000) return url;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
   let giftTimer: number | undefined;
-  function showGiftAnimation(senderName: string, avatarUrl: string, points: number, targetName: string) {
+  function showGiftAnimation(senderName: string, avatarUrl: string, points: number, targetName: string, selfie = "") {
     document.getElementById("gift-overlay")?.remove();
     const big = points >= 100;
     const icon = big ? "👑" : points >= 10 ? "🎁" : "⚡";
@@ -185,10 +214,11 @@ export const prerender = false;
       "display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 32px;border-radius:24px;" +
       "background:rgba(46,16,101,0.92);border:2px solid rgba(232,121,249,0.8);color:#fff;text-align:center;" +
       "box-shadow:0 0 40px rgba(217,70,239,0.8);animation:vybe-gift-pop 0.45s ease-out;";
-    const size = big ? 128 : 80;
-    if (avatarUrl) {
+    const size = big ? 160 : 80;
+    const faceUrl = selfie || avatarUrl;
+    if (faceUrl) {
       const img = document.createElement("img");
-      img.src = avatarUrl;
+      img.src = faceUrl;
       img.alt = senderName;
       img.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:4px solid #e879f9;`;
       card.appendChild(img);
@@ -254,15 +284,18 @@ export const prerender = false;
         btn.textContent = `${label} ${name}`;
         btn.onclick = async () => {
           if (points >= 100 && !(await confirmBigGift(points, name))) return;
+          // Nagy ajándéknál friss szelfi a saját kameráról (ha van);
+          // nézőként kamera nélkül marad a profilkép.
+          const selfie = points >= 100 ? captureSelfie() : "";
           scores.set(id, (scores.get(id) ?? 0) + points);
           sendData({
             type: "score",
             side: id,
             points,
             all: Object.fromEntries(scores),
-            gift: { senderName: myName, avatarUrl: myAvatar, points, targetName: name },
+            gift: { senderName: myName, avatarUrl: myAvatar, points, targetName: name, selfie },
           });
-          showGiftAnimation(myName, myAvatar, points, name);
+          showGiftAnimation(myName, myAvatar, points, name, selfie);
           refreshBattleBar();
         };
         giftEl.appendChild(btn);
@@ -418,11 +451,17 @@ export const prerender = false;
               scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
             }
             if (data.gift && typeof data.gift === "object") {
+              const rawSelfie = typeof data.gift.selfie === "string" ? data.gift.selfie : "";
+              const selfie =
+                rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
+                  ? rawSelfie
+                  : "";
               showGiftAnimation(
                 String(data.gift.senderName ?? participant?.name ?? "Valaki"),
                 String(data.gift.avatarUrl ?? ""),
                 Number(data.gift.points) || 0,
                 String(data.gift.targetName ?? ""),
+                selfie,
               );
             }
             refreshBattleBar();

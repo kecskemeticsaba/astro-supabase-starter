@@ -1558,6 +1558,191 @@ export function initComments(): void {
   })()
 }
 
+/** Saját poszt szerkesztése és törlése minden posztkártyán.
+ *  A gombok csak a bejelentkezett felhasználó saját posztjain jelennek meg;
+ *  az RLS (posts_update_own / posts_delete_own) szerveroldalon is csak a
+ *  szerzőnek engedi. Eseménydelegálás + MutationObserver, így a kereső
+ *  kliensoldalon renderelt kártyáin is működik. */
+let postActionsInitialized = false
+
+export function initPostActions(): void {
+  if (postActionsInitialized) return
+  postActionsInitialized = true
+  const client = getSupabase()
+  if (!client) return
+
+  const btnClass =
+    'rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm'
+
+  const cardMsg = (card: HTMLElement, text: string, ok = false): void => {
+    let msg = card.querySelector<HTMLElement>('.post-action-msg')
+    if (!msg) {
+      msg = document.createElement('p')
+      msg.className = 'post-action-msg mt-2 text-sm'
+      card.appendChild(msg)
+    }
+    msg.textContent = text
+    msg.style.color = ok ? '#4ade80' : '#f87171'
+  }
+
+  const closeEditor = (card: HTMLElement): void => {
+    card.querySelector('.post-editor')?.remove()
+    card.querySelector<HTMLElement>('.post-content')?.classList.remove('hidden')
+    card.querySelector<HTMLElement>('.post-price')?.classList.remove('hidden')
+  }
+
+  const openEditor = (card: HTMLElement): void => {
+    if (card.querySelector('.post-editor')) return
+    const contentEl = card.querySelector<HTMLElement>('.post-content')
+    if (!contentEl) return
+    const priceEl = card.querySelector<HTMLElement>('.post-price')
+    const hasPrice = (card.dataset.price ?? '') !== ''
+    const editor = document.createElement('div')
+    editor.className = 'post-editor mt-1'
+    editor.innerHTML = `
+      <textarea class="post-edit-text w-full rounded-xl border border-purple-500/50 bg-purple-950/60 px-3 py-2 text-purple-100" rows="4" maxlength="2000" aria-label="Bejegyzés szövege"></textarea>
+      ${hasPrice ? '<label class="mt-2 flex items-center gap-2 text-sm text-purple-200">💰 Ár (Ft): <input type="number" min="0" step="1" class="post-edit-price w-32 rounded-full border border-purple-500/50 bg-purple-950/60 px-3 py-1 text-purple-100" aria-label="Ár forintban" /></label>' : ''}
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" class="post-edit-save rounded-full bg-purple-600 px-4 py-1 text-sm font-bold text-white hover:bg-purple-500">Mentés</button>
+        <button type="button" class="post-edit-cancel ${btnClass} hover:border-fuchsia-400">Mégse</button>
+      </div>`
+    const textarea = editor.querySelector<HTMLTextAreaElement>('.post-edit-text')
+    if (textarea) textarea.value = contentEl.textContent ?? ''
+    const priceInput = editor.querySelector<HTMLInputElement>('.post-edit-price')
+    if (priceInput) priceInput.value = card.dataset.price ?? ''
+    contentEl.classList.add('hidden')
+    priceEl?.classList.add('hidden')
+    contentEl.after(editor)
+    textarea?.focus()
+  }
+
+  const saveEditor = async (card: HTMLElement): Promise<void> => {
+    const postId = card.dataset.postId
+    const textarea = card.querySelector<HTMLTextAreaElement>('.post-edit-text')
+    const contentEl = card.querySelector<HTMLElement>('.post-content')
+    if (!postId || !textarea || !contentEl) return
+    const content = textarea.value.trim()
+    if (content.length < 1) return cardMsg(card, 'A bejegyzés szövege nem lehet üres.')
+    if (content.length > 2000) return cardMsg(card, 'A bejegyzés legfeljebb 2000 karakter lehet.')
+    const priceInput = card.querySelector<HTMLInputElement>('.post-edit-price')
+    let price: number | null = null
+    if (priceInput) {
+      const raw = priceInput.value.trim()
+      if (raw !== '') {
+        price = Number(raw)
+        if (!Number.isInteger(price) || price < 0) {
+          return cardMsg(card, 'Az ár csak nemnegatív egész szám lehet.')
+        }
+      }
+    }
+    const userId = await currentUserId(client)
+    if (!userId) return cardMsg(card, 'A szerkesztéshez jelentkezz be.')
+    const oldContent = contentEl.textContent ?? ''
+    const update: { content: string; price?: number | null } = { content }
+    if (priceInput) update.price = price
+    const { error } = await client
+      .from('posts')
+      .update(update)
+      .eq('id', postId)
+      .eq('author_id', userId)
+    if (error) return cardMsg(card, `A mentés nem sikerült: ${error.message}`)
+    // Ha a szövegben lévő megosztott link (YouTube/TikTok/Suno) változott,
+    // a beágyazott lejátszó csak újratöltéssel frissül helyesen.
+    const embedKey = (text: string): string =>
+      [extractYouTubeId(text), extractTikTokId(text), extractSunoId(text)].join('|')
+    if (embedKey(oldContent) !== embedKey(content)) {
+      window.location.reload()
+      return
+    }
+    contentEl.textContent = content
+    if (priceInput) {
+      card.dataset.price = price == null ? '' : String(price)
+      let priceEl = card.querySelector<HTMLElement>('.post-price')
+      if (price == null) {
+        priceEl?.remove()
+      } else {
+        if (!priceEl) {
+          priceEl = document.createElement('p')
+          priceEl.className =
+            'post-price mb-2 inline-block rounded-full bg-fuchsia-600 px-3 py-1 font-black text-white'
+          contentEl.before(priceEl)
+        }
+        priceEl.textContent = `💰 ${price.toLocaleString('hu-HU')} Ft`
+      }
+    }
+    closeEditor(card)
+    cardMsg(card, 'Bejegyzés mentve. ✅', true)
+  }
+
+  const deletePost = async (card: HTMLElement): Promise<void> => {
+    const postId = card.dataset.postId
+    if (!postId) return
+    if (!window.confirm('Biztosan törlöd ezt a bejegyzést?')) return
+    const userId = await currentUserId(client)
+    if (!userId) return cardMsg(card, 'A törléshez jelentkezz be.')
+    // A like-ok és kommentek on delete cascade-del együtt törlődnek.
+    const { error } = await client
+      .from('posts')
+      .delete()
+      .eq('id', postId)
+      .eq('author_id', userId)
+    if (error) return cardMsg(card, `A törlés nem sikerült: ${error.message}`)
+    card.remove()
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement
+    const editBtn = target.closest<HTMLElement>('.post-edit-btn')
+    const deleteBtn = target.closest<HTMLElement>('.post-delete-btn')
+    const saveBtn = target.closest<HTMLElement>('.post-edit-save')
+    const cancelBtn = target.closest<HTMLElement>('.post-edit-cancel')
+    const btn = editBtn ?? deleteBtn ?? saveBtn ?? cancelBtn
+    const card = btn?.closest<HTMLElement>('article[data-post]')
+    if (!btn || !card) return
+    if (editBtn) openEditor(card)
+    else if (deleteBtn) void deletePost(card)
+    else if (saveBtn) void saveEditor(card)
+    else if (cancelBtn) closeEditor(card)
+  })
+
+  void (async (): Promise<void> => {
+    const userId = await currentUserId(client)
+    if (!userId) return
+    const addButtons = (): void => {
+      document
+        .querySelectorAll<HTMLElement>('article[data-post][data-post-id]')
+        .forEach((card) => {
+          if (card.dataset.authorId !== userId) return
+          if (card.dataset.postActions === 'true') return
+          const footer = card.querySelector('footer')
+          if (!footer) return
+          card.dataset.postActions = 'true'
+          const editBtn = document.createElement('button')
+          editBtn.type = 'button'
+          editBtn.className = `post-edit-btn ${btnClass} hover:border-fuchsia-400`
+          editBtn.textContent = '✏️ Szerkesztés'
+          const deleteBtn = document.createElement('button')
+          deleteBtn.type = 'button'
+          deleteBtn.className = `post-delete-btn ${btnClass} text-red-300 hover:border-red-400`
+          deleteBtn.textContent = '🗑️ Törlés'
+          footer.append(editBtn, deleteBtn)
+        })
+    }
+    addButtons()
+    // A kereső kliensoldalon rendereli a kártyákat – az újakra is kerüljön gomb.
+    let scanQueued = false
+    const observer = new MutationObserver(() => {
+      if (scanQueued) return
+      scanQueued = true
+      window.setTimeout(() => {
+        scanQueued = false
+        addButtons()
+      }, 150)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })()
+}
+
 /** Párbaj eredményének mentése a bajnoksághoz (a házigazda rögzíti). */
 export async function recordBattleResult(
   opponentUsername: string,
@@ -1840,7 +2025,7 @@ function searchPostCardHtml(post: SearchPost): string {
   } else if (tikTokShortLink) {
     embed = `<a href="${escapeHtml(tikTokShortLink)}" target="_blank" rel="noopener noreferrer" class="mt-3 block rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 font-bold text-purple-300 hover:border-fuchsia-400">🎬 TikTok videó megnyitása ↗</a>`
   }
-  return `<article data-post data-author-id="${escapeHtml(post.author?.id ?? '')}" class="tesla-card mb-4">
+  return `<article data-post data-post-id="${post.id}" data-author-id="${escapeHtml(post.author_id)}" data-price="${post.price ?? ''}" class="tesla-card mb-4">
     <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
       <a href="${authorHref}" class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
         ${avatar}
@@ -1849,8 +2034,8 @@ function searchPostCardHtml(post: SearchPost): string {
       <time class="text-sm text-purple-300/60">${escapeHtml(formatDate(post.created_at))}</time>
     </header>
     ${post.group ? `<p class="mb-2 text-sm">Csoport: <a href="/groups/${escapeHtml(post.group.slug)}" class="text-purple-300 hover:underline">${escapeHtml(post.group.name)}</a></p>` : ''}
-    ${post.price != null ? `<p class="mb-2 inline-block rounded-full bg-fuchsia-600 px-3 py-1 font-black text-white">💰 ${post.price.toLocaleString('hu-HU')} Ft</p>` : ''}
-    <p class="whitespace-pre-wrap break-words">${escapeHtml(content)}</p>
+    ${post.price != null ? `<p class="post-price mb-2 inline-block rounded-full bg-fuchsia-600 px-3 py-1 font-black text-white">💰 ${post.price.toLocaleString('hu-HU')} Ft</p>` : ''}
+    <p class="post-content whitespace-pre-wrap break-words">${escapeHtml(content)}</p>
     ${media}${embed}
     <footer class="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" class="like-btn rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-red-400" data-post-id="${post.id}" data-liked="false">♥ <span class="like-count">${post.likes_count}</span> kedvelés</button>

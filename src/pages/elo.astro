@@ -305,6 +305,13 @@ export const prerender = false;
       })
       .on(LK.RoomEvent.Disconnected, () => leave(false));
 
+    // FONTOS: a videó-/csetfelületet csatlakozás ELŐTT kell üríteni.
+    // A már bent lévő résztvevők sávjaira a csatlakozás közben iratkozunk fel,
+    // és az attachVideo ilyenkor teszi ki a képüket; ha utána ürítenénk,
+    // a házigazda képe eltűnne a később csatlakozó ellenfélnél.
+    chatEl.innerHTML = "";
+    videosEl.innerHTML = "";
+
     try {
       await room.connect(info.url, info.token);
     } catch {
@@ -317,8 +324,16 @@ export const prerender = false;
     document.getElementById("stage-title")!.textContent = title;
     document.getElementById("battle-bar")!.classList.toggle("hidden", !isBattle);
     document.getElementById("btn-timer")!.classList.toggle("hidden", !(isBattle && isHost));
-    chatEl.innerHTML = "";
-    videosEl.innerHTML = "";
+    // Biztonsági háló: a már feliratkozott távoli videókat újra kitesszük,
+    // ha a csatlakozás alatti esemény bármiért nem hagyott látható képet.
+    room.remoteParticipants.forEach((participant: any) => {
+      participant.trackPublications.forEach((pub: any) => {
+        if (pub.kind === "video" && pub.track && pub.isSubscribed) {
+          publisherNames.set(participant.identity, participant.name || participant.identity);
+          attachVideo(pub.track, participant.identity, participant.name || participant.identity, false);
+        }
+      });
+    });
     updateViewerCount();
     refreshBattleBar();
     stageEl.scrollIntoView({ behavior: "smooth" });

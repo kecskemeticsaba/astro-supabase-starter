@@ -73,11 +73,12 @@ const memberCount = group ? await fetchGroupMemberCount(group.id) : 0;
 </Layout>
 
 <script>
-  import { initGroupJoin, initPostForm, initLikeButtons } from "../../utils/community-client";
+  import { initGroupJoin, initPostForm, initLikeButtons, initComments } from "../../utils/community-client";
   import { getSupabase as getClient } from "../../utils/database";
   initGroupJoin();
   initPostForm();
   initLikeButtons();
+  initComments();
   // Show "Kilépés" if the signed-in user is already a member.
   void (async () => {
     const client = getClient();

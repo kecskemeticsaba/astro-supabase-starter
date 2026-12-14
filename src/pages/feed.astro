@@ -61,12 +61,13 @@ const likedIds = new Set<string>();
 </Layout>
 
 <script>
-  import { initPostForm, initLikeButtons, initFeedFilter, initStories } from "../utils/community-client";
+  import { initPostForm, initLikeButtons, initComments, initFeedFilter, initStories } from "../utils/community-client";
   import { getSupabase } from "../utils/database";
   // Re-exported helper: mark the signed-in user's likes after load.
   initStories();
   initPostForm();
   initLikeButtons();
+  initComments();
   initFeedFilter();
   void (async () => {
     const client = getSupabase();

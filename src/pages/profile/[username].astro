@@ -67,10 +67,11 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
 </Layout>
 
 <script>
-  import { initFollowButton, initLikeButtons } from "../../utils/community-client";
+  import { initFollowButton, initLikeButtons, initComments } from "../../utils/community-client";
   import { getSupabase as getClient } from "../../utils/database";
   initFollowButton();
   initLikeButtons();
+  initComments();
   // If the signed-in user already follows this profile, show "Követed ✓".
   void (async () => {
     const client = getClient();

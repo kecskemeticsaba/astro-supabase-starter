@@ -160,6 +160,13 @@ export const prerender = false;
     { id: "demon", kind: "ordog", icon: "👹", name: "Démon", points: 50 },
     { id: "belzebub", kind: "ordog", icon: "🔥", name: "Belzebub", points: 250 },
     { id: "lucifer", kind: "ordog", icon: "👿", name: "Lucifer", points: 1000 },
+    { id: "cuki-maci", kind: "cuki", icon: "🧸", name: "Cuki maci", points: 10 },
+    { id: "puszi", kind: "cuki", icon: "💋", name: "Puszi", points: 15 },
+    { id: "nyuszi", kind: "cuki", icon: "🐰", name: "Nyuszi", points: 20 },
+    { id: "viragcsokor", kind: "cuki", icon: "🌸", name: "Virágcsokor", points: 30 },
+    { id: "eper", kind: "cuki", icon: "🍓", name: "Eper", points: 40 },
+    { id: "unikornis", kind: "cuki", icon: "🦄", name: "Unikornis", points: 150 },
+    { id: "szivzapor", kind: "cuki", icon: "💖", name: "Szívzápor", points: 300 },
   ] as const;
   type Gift = (typeof GIFTS)[number];
 
@@ -273,8 +280,21 @@ export const prerender = false;
     const poseidon = giftName === "Poszeidón villámmal" || giftName === "Zeusz villámmal";
     const zeusz = giftName === "Zeusz villámmal";
     const lucifer = giftName === "Lucifer";
+    // Cuki ajándékok: kedves, személyre szabott animáció szívekkel/puszikkal.
+    const cuteNames = ["Cuki maci", "Puszi", "Nyuszi", "Virágcsokor", "Eper", "Unikornis", "Szívzápor"];
+    const cute = cuteNames.includes(giftName);
+    const puszi = giftName === "Puszi";
+    const heartRain = giftName === "Szívzápor";
     const icon = giftIcon || (big ? "👑" : points >= 10 ? "🎁" : "⚡");
-    const duration = zeusz || lucifer ? 10000 : poseidon ? 8000 : huge ? 6000 : big ? 4000 : 2500;
+    const duration =
+      zeusz || lucifer ? 10000
+      : poseidon ? 8000
+      : heartRain ? 6000
+      : huge ? 6000
+      : puszi ? 5000
+      : cute ? 4500
+      : big ? 4000
+      : 2500;
 
     if (!document.getElementById("vybe-gift-style")) {
       const style = document.createElement("style");
@@ -287,6 +307,13 @@ export const prerender = false;
         "@keyframes vybe-lightning-shake{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-6px) rotate(-4deg)}75%{transform:translateX(6px) rotate(4deg)}}" +
         "@keyframes vybe-fire-flicker{0%,100%{filter:brightness(1)}30%{filter:brightness(1.6)}55%{filter:brightness(0.9)}80%{filter:brightness(1.4)}}" +
         "@keyframes vybe-gift-spark{0%{transform:translateY(0) scale(1);opacity:0}15%{opacity:1}100%{transform:translateY(-46vh) scale(0.3);opacity:0}}" +
+        // Cuki mozgások: ugrálás/ringatózás, az arc odarepül a fogadóhoz,
+        // megérinti (puszi), majd visszahúzódik; szívek pattannak ki.
+        "@keyframes vybe-cute-bounce{0%,100%{transform:translateY(0) rotate(-4deg) scale(1)}25%{transform:translateY(-16%) rotate(3deg) scale(1.06)}50%{transform:translateY(0) rotate(4deg) scale(0.96)}75%{transform:translateY(-10%) rotate(-3deg) scale(1.04)}}" +
+        "@keyframes vybe-face-kiss{0%{transform:translate(-55%,35%) scale(0.7) rotate(-10deg);opacity:0}18%{opacity:1}42%{transform:translate(12%,-14%) scale(1.08) rotate(5deg);opacity:1}52%{transform:translate(8%,-10%) scale(0.96) rotate(2deg)}78%{transform:translate(-18%,12%) scale(0.92) rotate(-4deg);opacity:1}100%{transform:translate(0,0) scale(1) rotate(0deg);opacity:1}}" +
+        "@keyframes vybe-kiss-fly{0%{transform:translate(0,0) scale(0.5) rotate(-8deg);opacity:0}20%{opacity:1}100%{transform:translate(var(--dx,60px),var(--dy,-70px)) scale(1.25) rotate(10deg);opacity:0}}" +
+        "@keyframes vybe-heart-burst{0%{transform:translate(0,0) scale(0.3);opacity:0}25%{opacity:1}100%{transform:translate(var(--dx,40px),var(--dy,-50px)) scale(1.2);opacity:0}}" +
+        "@keyframes vybe-heart-fall{0%{transform:translateY(-8vh) rotate(-12deg);opacity:0}12%{opacity:1}100%{transform:translateY(72vh) rotate(16deg);opacity:0}}" +
         "@keyframes vybe-gift-in{from{opacity:0}to{opacity:1}}" +
         "@keyframes vybe-gift-out{to{opacity:0}}";
       document.head.appendChild(style);
@@ -298,8 +325,9 @@ export const prerender = false;
     // A méretek a csempéhez igazodnak, hogy párbajban (fél képernyő)
     // és élő adásban (teljes szélesség) is teljes méretű legyen.
     const base = onTile ? Math.min(tileRect!.width, tileRect!.height) : Math.min(window.innerWidth, window.innerHeight);
-    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : big ? 0.48 : 0.38));
-    const facePx = Math.round(base * (big ? 0.34 : 0.27));
+    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : puszi ? 0.34 : cute ? 0.52 : big ? 0.48 : 0.38));
+    // Puszinál a küldő arca a főszereplő: nagyban jelenik meg.
+    const facePx = Math.round(base * (puszi ? 0.52 : cute ? 0.32 : big ? 0.34 : 0.27));
 
     const overlay = document.createElement("div");
     overlay.id = "gift-overlay";
@@ -314,37 +342,89 @@ export const prerender = false;
         ? ",vybe-fire-flicker 0.7s ease-in-out 12;background:radial-gradient(circle at 50% 68%,rgba(249,115,22,0.6),rgba(69,10,10,0.88) 78%);"
         : poseidon
           ? ",vybe-lightning-flash 0.9s ease-out 4;background:radial-gradient(circle at 50% 38%,rgba(56,189,248,0.45),rgba(30,27,75,0.82) 72%);"
-          : ";background:radial-gradient(circle at 50% 45%,rgba(168,85,247,0.5),rgba(46,16,101,0.82) 75%);");
+          : cute
+            ? ";background:radial-gradient(circle at 50% 42%,rgba(244,114,182,0.55),rgba(80,7,36,0.8) 78%);"
+            : ";background:radial-gradient(circle at 50% 45%,rgba(168,85,247,0.5),rgba(46,16,101,0.82) 75%);");
 
-    // Szikrák / részecskék az ajándék körül.
-    const sparkCount = huge ? 26 : big ? 18 : 10;
+    // Szikrák / részecskék az ajándék körül. Cuki ajándéknál szívek és
+    // puszik repülnek, Szívzápornál szívek hullanak felülről.
+    const sparkCount = heartRain ? 34 : cute ? 22 : huge ? 26 : big ? 18 : 10;
+    const cuteMarks = ["💋", "💕", "💖", "💗", "💓"];
     for (let i = 0; i < sparkCount; i++) {
       const spark = document.createElement("span");
-      spark.textContent = lucifer ? "🔥" : poseidon ? "⚡" : "✨";
+      spark.textContent = lucifer ? "🔥" : poseidon ? "⚡" : cute ? cuteMarks[i % cuteMarks.length] : "✨";
       const left = 4 + Math.random() * 92;
-      const bottom = Math.random() * 30;
       const delay = Math.random() * (duration / 1000) * 0.7;
-      spark.style.cssText =
-        `position:absolute;left:${left}%;bottom:${bottom}%;font-size:${Math.round(base * (0.05 + Math.random() * 0.06))}px;` +
-        `opacity:0;animation:vybe-gift-spark ${1.6 + Math.random() * 1.6}s ease-out ${delay}s infinite;` +
-        `text-shadow:0 0 12px ${lucifer ? "rgba(249,115,22,0.95)" : "rgba(250,204,21,0.95)"};`;
+      if (heartRain) {
+        spark.style.cssText =
+          `position:absolute;left:${left}%;top:-6%;font-size:${Math.round(base * (0.07 + Math.random() * 0.09))}px;` +
+          `opacity:0;animation:vybe-heart-fall ${2.2 + Math.random() * 2}s ease-in ${delay}s infinite;` +
+          `text-shadow:0 0 14px rgba(244,114,182,0.95);`;
+      } else {
+        const bottom = Math.random() * 30;
+        spark.style.cssText =
+          `position:absolute;left:${left}%;bottom:${bottom}%;font-size:${Math.round(base * (0.05 + Math.random() * 0.06))}px;` +
+          `opacity:0;animation:vybe-gift-spark ${1.6 + Math.random() * 1.6}s ease-out ${delay}s infinite;` +
+          `text-shadow:0 0 12px ${lucifer ? "rgba(249,115,22,0.95)" : cute ? "rgba(244,114,182,0.95)" : "rgba(250,204,21,0.95)"};`;
+      }
       overlay.appendChild(spark);
+    }
+
+    // Érintés-pillanat: amikor a küldő arca (vagy a maci) odaér a
+    // fogadóhoz, szívek és puszik pattannak ki az érintés helyén,
+    // és puszik szállnak az arcától a fogadó felé.
+    if (cute) {
+      const burstMarks = ["💋", "💖", "💕", "💗", "💋", "💓", "💖", "💕"];
+      for (let i = 0; i < burstMarks.length; i++) {
+        const mark = document.createElement("span");
+        mark.textContent = burstMarks[i];
+        const angle = (i / burstMarks.length) * Math.PI * 2;
+        const dist = base * (0.22 + Math.random() * 0.14);
+        const dx = Math.round(Math.cos(angle) * dist);
+        const dy = Math.round(Math.sin(angle) * dist - base * 0.08);
+        mark.style.cssText =
+          `position:absolute;left:52%;top:40%;z-index:3;font-size:${Math.round(base * 0.11)}px;` +
+          `--dx:${dx}px;--dy:${dy}px;opacity:0;` +
+          `animation:vybe-heart-burst 1.5s ease-out ${1.55 + i * 0.07}s 2;` +
+          `text-shadow:0 0 14px rgba(244,114,182,0.95);`;
+        overlay.appendChild(mark);
+      }
+      // Szálló puszik az arctól a fogadó felé.
+      for (let i = 0; i < 5; i++) {
+        const kiss = document.createElement("span");
+        kiss.textContent = "💋";
+        kiss.style.cssText =
+          `position:absolute;left:${38 + i * 3}%;top:${52 - i * 2}%;z-index:3;font-size:${Math.round(base * 0.1)}px;` +
+          `--dx:${Math.round(base * (0.28 + Math.random() * 0.18))}px;--dy:${-Math.round(base * (0.18 + Math.random() * 0.16))}px;opacity:0;` +
+          `animation:vybe-kiss-fly 1.8s ease-out ${1.4 + i * 0.45}s infinite;` +
+          `text-shadow:0 0 14px rgba(244,114,182,0.95);`;
+        overlay.appendChild(kiss);
+      }
     }
 
     const giftIconEl = document.createElement("div");
     giftIconEl.textContent = lucifer ? "👿" : zeusz ? "👑" : poseidon ? "🔱" : icon;
     giftIconEl.style.cssText =
       `font-size:${iconPx}px;line-height:1.05;position:relative;z-index:2;` +
-      `animation:vybe-gift-pop 0.55s ease-out,vybe-gift-float 2.2s ease-in-out 0.55s infinite` +
-      `${poseidon || lucifer ? ",vybe-lightning-shake 0.5s ease-in-out 0.55s 8" : ""};` +
-      `filter:drop-shadow(0 0 ${Math.round(base * 0.09)}px ${lucifer ? "rgba(249,115,22,0.95)" : poseidon ? "rgba(56,189,248,0.95)" : "rgba(217,70,239,0.9)"});`;
+      // Cuki ajándék (maci, nyuszi, unikornis…) kedvesen ugrál/ringatózik,
+      // mintha odaugrana puszit adni a fogadónak.
+      (cute
+        ? `animation:vybe-gift-pop 0.55s ease-out,vybe-cute-bounce 1.15s ease-in-out 0.55s infinite;`
+        : `animation:vybe-gift-pop 0.55s ease-out,vybe-gift-float 2.2s ease-in-out 0.55s infinite` +
+          `${poseidon || lucifer ? ",vybe-lightning-shake 0.5s ease-in-out 0.55s 8" : ""};`) +
+      `filter:drop-shadow(0 0 ${Math.round(base * 0.09)}px ${lucifer ? "rgba(249,115,22,0.95)" : poseidon ? "rgba(56,189,248,0.95)" : cute ? "rgba(244,114,182,0.95)" : "rgba(217,70,239,0.9)"});`;
     overlay.appendChild(giftIconEl);
 
     // A küldő arca az ajándékon: friss szelfi, vagy profilkép.
     const faceWrap = document.createElement("div");
     faceWrap.style.cssText =
       "position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;" +
-      `margin-top:${-Math.round(iconPx * 0.16)}px;animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`;
+      `margin-top:${-Math.round(iconPx * 0.16)}px;` +
+      // Cuki ajándéknál a küldő arca odarepül a fogadó képéhez,
+      // megérinti/puszit ad (szívek pattannak ki), majd visszahúzódik.
+      (cute
+        ? `animation:vybe-face-kiss 3.6s ease-in-out 0.2s both,vybe-gift-pulse 1.6s ease-in-out 3.9s infinite;`
+        : `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`);
     const faceUrl = selfie || avatarUrl;
     if (faceUrl) {
       const img = document.createElement("img");
@@ -352,8 +432,8 @@ export const prerender = false;
       img.alt = senderName;
       img.style.cssText =
         `width:${facePx}px;height:${facePx}px;border-radius:50%;object-fit:cover;` +
-        `border:${Math.max(3, Math.round(base * 0.012))}px solid ${huge ? "#facc15" : "#e879f9"};` +
-        `box-shadow:0 0 ${Math.round(base * 0.1)}px rgba(217,70,239,0.9);background:#4c1d95;`;
+        `border:${Math.max(3, Math.round(base * 0.012))}px solid ${cute ? "#f472b6" : huge ? "#facc15" : "#e879f9"};` +
+        `box-shadow:0 0 ${Math.round(base * 0.1)}px ${cute ? "rgba(244,114,182,0.95)" : "rgba(217,70,239,0.9)"};background:#4c1d95;`;
       faceWrap.appendChild(img);
     } else {
       const ph = document.createElement("div");
@@ -422,9 +502,10 @@ export const prerender = false;
     // kameráján jelenik meg.
     if (!targetId || !targetName || targetId === myIdentity) return;
     if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return;
-    // Nagy ajándéknál friss szelfi a saját kameráról (ha van);
+    // Nagy ajándéknál és a Puszi ajándéknál friss szelfi a saját
+    // kameráról (ha van), hogy a küldő pontos arca adjon puszit;
     // nézőként kamera nélkül marad a profilkép.
-    const selfie = gift.points >= 100 ? captureSelfie() : "";
+    const selfie = gift.points >= 100 || gift.id === "puszi" ? captureSelfie() : "";
     recordGifter(myIdentity, myName, gift.points);
     const giftPayload = {
       senderId: myIdentity,
@@ -524,7 +605,7 @@ export const prerender = false;
 
     const catalogEl = document.getElementById("gift-catalog")!;
     catalogEl.innerHTML = "";
-    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"]] as const) {
+    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"], ["cuki", "💕 Cuki ajándékok"]] as const) {
       const heading = document.createElement("p");
       heading.className = "mb-1 text-sm font-black text-purple-100";
       heading.textContent = label;
@@ -539,7 +620,9 @@ export const prerender = false;
             ? kind === "ordog"
               ? "border-2 border-red-400/80 bg-gradient-to-b from-red-950 to-purple-950 text-red-100 shadow-[0_0_18px_rgba(239,68,68,0.6)] hover:from-red-900"
               : "border-2 border-yellow-300/80 bg-gradient-to-b from-indigo-900 to-purple-950 text-yellow-100 shadow-[0_0_18px_rgba(250,204,21,0.55)] hover:from-indigo-800"
-            : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
+            : kind === "cuki"
+              ? "border border-pink-400/60 bg-gradient-to-b from-pink-950/80 to-purple-950 text-pink-100 shadow-[0_0_12px_rgba(244,114,182,0.35)] hover:from-pink-900/80"
+              : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
           (iAmHost || !giftTargetId ? " cursor-not-allowed opacity-50" : "");
         btn.disabled = iAmHost || !giftTargetId;
         btn.innerHTML = `<span class="text-3xl">${gift.icon}</span><span class="text-xs">${escapeHtml(gift.name)}</span><span class="text-xs text-fuchsia-300">${gift.points} pont</span>`;

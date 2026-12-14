@@ -2068,3 +2068,63 @@ export function initSearch(): void {
     }, 300)
   })
 }
+
+// Teljes képernyős képnagyító (lightbox): a data-lightbox jelölésű képekre
+// koppintva a kép nagyban jelenik meg. Bezárás: koppintás bárhol, ✕, Esc.
+// Dupla koppintás/kattintás nagyít és visszaállít.
+export function initLightbox(): void {
+  if (document.getElementById('vybe-lightbox')) return
+  const overlay = document.createElement('div')
+  overlay.id = 'vybe-lightbox'
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(5,2,15,.96);touch-action:none'
+  overlay.innerHTML =
+    '<img alt="" style="max-width:100vw;max-height:100dvh;object-fit:contain;transition:transform .2s;user-select:none;-webkit-user-drag:none" />' +
+    '<button type="button" aria-label="Bezárás" style="position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:9999px;border:1px solid rgba(216,180,254,.5);background:rgba(46,16,101,.8);color:#fff;font-size:22px;line-height:1">✕</button>'
+  document.body.appendChild(overlay)
+  const img = overlay.querySelector('img') as HTMLImageElement
+  let zoomed = false
+  let lastTap = 0
+
+  const close = () => {
+    overlay.style.display = 'none'
+    zoomed = false
+    img.style.transform = ''
+    document.body.style.overflow = ''
+  }
+  const open = (src: string) => {
+    img.src = src
+    zoomed = false
+    img.style.transform = ''
+    overlay.style.display = 'flex'
+    document.body.style.overflow = 'hidden'
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-lightbox]')
+    if (!target) return
+    const src = target.getAttribute('data-lightbox') || (target as HTMLImageElement).src
+    if (!src) return
+    event.preventDefault()
+    open(src)
+  })
+
+  overlay.addEventListener('click', (event) => {
+    const now = Date.now()
+    const isDouble = now - lastTap < 350
+    lastTap = now
+    if (isDouble && event.target === img) {
+      zoomed = !zoomed
+      img.style.transform = zoomed ? 'scale(2)' : ''
+      return
+    }
+    // Egyszeri koppintás: rövid várakozás, hátha dupla lesz
+    setTimeout(() => {
+      if (Date.now() - lastTap >= 350) close()
+    }, 360)
+  })
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && overlay.style.display !== 'none') close()
+  })
+}

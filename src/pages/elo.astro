@@ -167,6 +167,14 @@ export const prerender = false;
     { id: "eper", kind: "cuki", icon: "🍓", name: "Eper", points: 40 },
     { id: "unikornis", kind: "cuki", icon: "🦄", name: "Unikornis", points: 150 },
     { id: "szivzapor", kind: "cuki", icon: "💖", name: "Szívzápor", points: 300 },
+    { id: "banan", kind: "mem", icon: "🍌", name: "Banán", points: 5 },
+    { id: "budos-zokni", kind: "mem", icon: "🧦", name: "Büdös zokni", points: 10 },
+    { id: "fing", kind: "mem", icon: "💨", name: "Fing", points: 15 },
+    { id: "bohoc", kind: "mem", icon: "🤡", name: "Bohóc", points: 25 },
+    { id: "beka", kind: "mem", icon: "🐸", name: "Béka", points: 30 },
+    { id: "paradicsom", kind: "mem", icon: "🍅", name: "Paradicsomdobás", points: 50 },
+    { id: "kaki", kind: "mem", icon: "💩", name: "Kaki", points: 75 },
+    { id: "ufo", kind: "mem", icon: "🛸", name: "UFO-elrablás", points: 200 },
   ] as const;
   type Gift = (typeof GIFTS)[number];
 
@@ -285,14 +293,20 @@ export const prerender = false;
     const cute = cuteNames.includes(giftName);
     const puszi = giftName === "Puszi";
     const heartRain = giftName === "Szívzápor";
+    // Mém ajándékok: játékos trollkodás vicces animációkkal.
+    const memeNames = ["Banán", "Büdös zokni", "Fing", "Bohóc", "Béka", "Paradicsomdobás", "Kaki", "UFO-elrablás"];
+    const meme = memeNames.includes(giftName);
+    const ufo = giftName === "UFO-elrablás";
+    const stink = giftName === "Büdös zokni" || giftName === "Fing";
     const icon = giftIcon || (big ? "👑" : points >= 10 ? "🎁" : "⚡");
     const duration =
       zeusz || lucifer ? 10000
       : poseidon ? 8000
       : heartRain ? 6000
       : huge ? 6000
+      : ufo ? 6000
       : puszi ? 5000
-      : cute ? 4500
+      : cute || meme ? 4500
       : big ? 4000
       : 2500;
 
@@ -314,6 +328,19 @@ export const prerender = false;
         "@keyframes vybe-kiss-fly{0%{transform:translate(0,0) scale(0.5) rotate(-8deg);opacity:0}20%{opacity:1}100%{transform:translate(var(--dx,60px),var(--dy,-70px)) scale(1.25) rotate(10deg);opacity:0}}" +
         "@keyframes vybe-heart-burst{0%{transform:translate(0,0) scale(0.3);opacity:0}25%{opacity:1}100%{transform:translate(var(--dx,40px),var(--dy,-50px)) scale(1.2);opacity:0}}" +
         "@keyframes vybe-heart-fall{0%{transform:translateY(-8vh) rotate(-12deg);opacity:0}12%{opacity:1}100%{transform:translateY(72vh) rotate(16deg);opacity:0}}" +
+        // Mém mozgások: banánhéjon csúszás, bűzfelhő, bohóc-pörgés,
+        // békaugrálás, paradicsom-fröccsenés, kaki-pottyanás, UFO-sugár.
+        "@keyframes vybe-meme-slip{0%{transform:translate(-45%,-10%) rotate(-25deg);opacity:0}18%{opacity:1}38%{transform:translate(18%,12%) rotate(160deg)}55%{transform:translate(28%,26%) rotate(320deg) scale(1.1)}72%{transform:translate(6%,8%) rotate(345deg)}100%{transform:translate(0,0) rotate(360deg) scale(1)}}" +
+        "@keyframes vybe-meme-wobble{0%,100%{transform:rotate(-7deg) scale(1)}30%{transform:rotate(6deg) scale(1.12)}60%{transform:rotate(-4deg) scale(0.94)}}" +
+        "@keyframes vybe-meme-cloud{0%{transform:scale(0.4);opacity:0}30%{opacity:0.85}100%{transform:scale(1.7) translateY(-12%);opacity:0}}" +
+        "@keyframes vybe-meme-clown{0%{transform:scale(0.3) rotate(0deg);opacity:0}45%{transform:scale(1.2) rotate(360deg);opacity:1}65%{transform:scale(0.92) rotate(372deg)}82%{transform:scale(1.08) rotate(352deg)}100%{transform:scale(1) rotate(360deg)}}" +
+        "@keyframes vybe-meme-hop{0%,100%{transform:translate(-30%,10%) scale(1,0.88)}22%{transform:translate(-12%,-26%) scale(0.94,1.08) rotate(-6deg)}44%{transform:translate(6%,10%) scale(1.06,0.86)}66%{transform:translate(22%,-22%) scale(0.94,1.08) rotate(6deg)}88%{transform:translate(0,6%) scale(1.02,0.94)}}" +
+        "@keyframes vybe-meme-throw{0%{transform:translate(-70%,-45%) scale(0.5) rotate(-40deg);opacity:0}25%{opacity:1}48%{transform:translate(0,0) scale(1.35) rotate(15deg)}60%{transform:scale(1.6,0.75)}78%{transform:scale(1.25,0.9)}100%{transform:scale(1.35,0.85)}}" +
+        "@keyframes vybe-meme-splat{0%{transform:scale(0.2);opacity:0}30%{opacity:1}100%{transform:translate(var(--dx,40px),var(--dy,-30px)) scale(1.1) rotate(24deg);opacity:0}}" +
+        "@keyframes vybe-meme-drop{0%{transform:translateY(-65%) scale(0.7);opacity:0}22%{opacity:1}45%{transform:translateY(16%) scale(1.18,0.78)}62%{transform:translateY(-6%) scale(0.94,1.08)}80%{transform:translateY(8%) scale(1.08,0.9)}100%{transform:translateY(0) scale(1)}}" +
+        "@keyframes vybe-ufo-hover{0%,100%{transform:translate(-8%,0) rotate(-3deg)}50%{transform:translate(8%,-6%) rotate(3deg)}}" +
+        "@keyframes vybe-ufo-beam{0%,100%{opacity:0.35}50%{opacity:0.85}}" +
+        "@keyframes vybe-ufo-rise{0%{transform:translateY(30%) scale(1);opacity:0}20%{opacity:1}100%{transform:translateY(-58%) scale(0.35);opacity:0}}" +
         "@keyframes vybe-gift-in{from{opacity:0}to{opacity:1}}" +
         "@keyframes vybe-gift-out{to{opacity:0}}";
       document.head.appendChild(style);
@@ -325,9 +352,9 @@ export const prerender = false;
     // A méretek a csempéhez igazodnak, hogy párbajban (fél képernyő)
     // és élő adásban (teljes szélesség) is teljes méretű legyen.
     const base = onTile ? Math.min(tileRect!.width, tileRect!.height) : Math.min(window.innerWidth, window.innerHeight);
-    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : puszi ? 0.34 : cute ? 0.52 : big ? 0.48 : 0.38));
+    const iconPx = Math.round(base * (zeusz || lucifer ? 0.62 : huge ? 0.55 : puszi ? 0.34 : cute || meme ? 0.52 : big ? 0.48 : 0.38));
     // Puszinál a küldő arca a főszereplő: nagyban jelenik meg.
-    const facePx = Math.round(base * (puszi ? 0.52 : cute ? 0.32 : big ? 0.34 : 0.27));
+    const facePx = Math.round(base * (puszi ? 0.52 : cute || meme ? 0.32 : big ? 0.34 : 0.27));
 
     const overlay = document.createElement("div");
     overlay.id = "gift-overlay";
@@ -344,15 +371,29 @@ export const prerender = false;
           ? ",vybe-lightning-flash 0.9s ease-out 4;background:radial-gradient(circle at 50% 38%,rgba(56,189,248,0.45),rgba(30,27,75,0.82) 72%);"
           : cute
             ? ";background:radial-gradient(circle at 50% 42%,rgba(244,114,182,0.55),rgba(80,7,36,0.8) 78%);"
-            : ";background:radial-gradient(circle at 50% 45%,rgba(168,85,247,0.5),rgba(46,16,101,0.82) 75%);");
+            : ufo
+              ? ";background:radial-gradient(circle at 50% 30%,rgba(74,222,128,0.4),rgba(2,20,12,0.88) 78%);"
+              : meme
+                ? ";background:radial-gradient(circle at 50% 42%,rgba(163,230,53,0.45),rgba(26,46,5,0.8) 78%);"
+                : ";background:radial-gradient(circle at 50% 45%,rgba(168,85,247,0.5),rgba(46,16,101,0.82) 75%);");
 
     // Szikrák / részecskék az ajándék körül. Cuki ajándéknál szívek és
     // puszik repülnek, Szívzápornál szívek hullanak felülről.
-    const sparkCount = heartRain ? 34 : cute ? 22 : huge ? 26 : big ? 18 : 10;
+    const sparkCount = heartRain ? 34 : cute || meme ? 22 : huge ? 26 : big ? 18 : 10;
     const cuteMarks = ["💋", "💕", "💖", "💗", "💓"];
+    const memeMarks: Record<string, string[]> = {
+      "Banán": ["🍌", "😆", "💫"],
+      "Büdös zokni": ["🧦", "💚", "🤢"],
+      "Fing": ["💨", "💚", "😆"],
+      "Bohóc": ["🤡", "🎈", "😂"],
+      "Béka": ["🐸", "💚", "🫧"],
+      "Paradicsomdobás": ["🍅", "💥", "😆"],
+      "Kaki": ["💩", "🪰", "😆"],
+      "UFO-elrablás": ["👽", "✨", "🛸"],
+    };
     for (let i = 0; i < sparkCount; i++) {
       const spark = document.createElement("span");
-      spark.textContent = lucifer ? "🔥" : poseidon ? "⚡" : cute ? cuteMarks[i % cuteMarks.length] : "✨";
+      spark.textContent = lucifer ? "🔥" : poseidon ? "⚡" : cute ? cuteMarks[i % cuteMarks.length] : meme ? memeMarks[giftName][i % memeMarks[giftName].length] : "✨";
       const left = 4 + Math.random() * 92;
       const delay = Math.random() * (duration / 1000) * 0.7;
       if (heartRain) {
@@ -365,7 +406,7 @@ export const prerender = false;
         spark.style.cssText =
           `position:absolute;left:${left}%;bottom:${bottom}%;font-size:${Math.round(base * (0.05 + Math.random() * 0.06))}px;` +
           `opacity:0;animation:vybe-gift-spark ${1.6 + Math.random() * 1.6}s ease-out ${delay}s infinite;` +
-          `text-shadow:0 0 12px ${lucifer ? "rgba(249,115,22,0.95)" : cute ? "rgba(244,114,182,0.95)" : "rgba(250,204,21,0.95)"};`;
+          `text-shadow:0 0 12px ${lucifer ? "rgba(249,115,22,0.95)" : cute ? "rgba(244,114,182,0.95)" : meme ? "rgba(163,230,53,0.95)" : "rgba(250,204,21,0.95)"};`;
       }
       overlay.appendChild(spark);
     }
@@ -402,17 +443,75 @@ export const prerender = false;
       }
     }
 
+    // Mém effektek: zöld bűzfelhő a zoknihoz/finghoz, paradicsom-
+    // fröccsenés a képen, UFO fénysugár, ami „felszívja" a fogadót.
+    if (stink) {
+      for (let i = 0; i < 7; i++) {
+        const cloud = document.createElement("div");
+        const size = Math.round(base * (0.28 + Math.random() * 0.3));
+        cloud.style.cssText =
+          `position:absolute;left:${18 + Math.random() * 55}%;top:${26 + Math.random() * 42}%;z-index:1;` +
+          `width:${size}px;height:${size}px;border-radius:50%;pointer-events:none;` +
+          "background:radial-gradient(circle,rgba(132,204,22,0.75),rgba(77,124,15,0.25) 65%,transparent 75%);" +
+          `filter:blur(${Math.round(base * 0.03)}px);opacity:0;` +
+          `animation:vybe-meme-cloud ${2 + Math.random() * 1.4}s ease-out ${i * 0.45}s infinite;`;
+        overlay.appendChild(cloud);
+      }
+    }
+    if (giftName === "Paradicsomdobás") {
+      for (let i = 0; i < 10; i++) {
+        const splat = document.createElement("span");
+        splat.textContent = i % 3 === 0 ? "💥" : "🍅";
+        const angle = (i / 10) * Math.PI * 2;
+        const dist = base * (0.26 + Math.random() * 0.2);
+        splat.style.cssText =
+          `position:absolute;left:48%;top:38%;z-index:3;font-size:${Math.round(base * (0.09 + Math.random() * 0.07))}px;` +
+          `--dx:${Math.round(Math.cos(angle) * dist)}px;--dy:${Math.round(Math.sin(angle) * dist)}px;opacity:0;` +
+          `animation:vybe-meme-splat 1.3s ease-out ${0.75 + i * 0.06}s 2;`;
+        overlay.appendChild(splat);
+      }
+    }
+    if (ufo) {
+      const beam = document.createElement("div");
+      beam.style.cssText =
+        "position:absolute;left:50%;top:16%;z-index:1;width:64%;height:72%;transform:translateX(-50%);pointer-events:none;" +
+        "clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);" +
+        "background:linear-gradient(to bottom,rgba(190,242,100,0.85),rgba(74,222,128,0.18));" +
+        "animation:vybe-ufo-beam 0.8s ease-in-out infinite;";
+      overlay.appendChild(beam);
+      // Felszálló csillagok a sugárban, mintha felszívná a fogadót.
+      for (let i = 0; i < 8; i++) {
+        const star = document.createElement("span");
+        star.textContent = i % 3 === 0 ? "👽" : "✨";
+        star.style.cssText =
+          `position:absolute;left:${34 + Math.random() * 32}%;bottom:8%;z-index:2;font-size:${Math.round(base * 0.09)}px;opacity:0;` +
+          `animation:vybe-ufo-rise ${2 + Math.random()}s ease-in ${i * 0.5}s infinite;`;
+        overlay.appendChild(star);
+      }
+    }
+
     const giftIconEl = document.createElement("div");
     giftIconEl.textContent = lucifer ? "👿" : zeusz ? "👑" : poseidon ? "🔱" : icon;
     giftIconEl.style.cssText =
       `font-size:${iconPx}px;line-height:1.05;position:relative;z-index:2;` +
       // Cuki ajándék (maci, nyuszi, unikornis…) kedvesen ugrál/ringatózik,
       // mintha odaugrana puszit adni a fogadónak.
+      // Mém ajándéknál minden viccnek saját mozgása van.
       (cute
         ? `animation:vybe-gift-pop 0.55s ease-out,vybe-cute-bounce 1.15s ease-in-out 0.55s infinite;`
-        : `animation:vybe-gift-pop 0.55s ease-out,vybe-gift-float 2.2s ease-in-out 0.55s infinite` +
-          `${poseidon || lucifer ? ",vybe-lightning-shake 0.5s ease-in-out 0.55s 8" : ""};`) +
-      `filter:drop-shadow(0 0 ${Math.round(base * 0.09)}px ${lucifer ? "rgba(249,115,22,0.95)" : poseidon ? "rgba(56,189,248,0.95)" : cute ? "rgba(244,114,182,0.95)" : "rgba(217,70,239,0.9)"});`;
+        : meme
+          ? `animation:${
+              giftName === "Banán" ? "vybe-meme-slip 1.6s ease-in-out both,vybe-meme-wobble 0.9s ease-in-out 1.7s infinite"
+              : stink ? "vybe-gift-pop 0.55s ease-out,vybe-meme-wobble 0.8s ease-in-out 0.55s infinite"
+              : giftName === "Bohóc" ? "vybe-meme-clown 1.4s ease-out both,vybe-cute-bounce 1.1s ease-in-out 1.5s infinite"
+              : giftName === "Béka" ? "vybe-meme-hop 1.5s ease-in-out infinite"
+              : giftName === "Paradicsomdobás" ? "vybe-meme-throw 1.2s ease-out both,vybe-meme-wobble 0.9s ease-in-out 1.3s infinite"
+              : giftName === "Kaki" ? "vybe-meme-drop 1.5s ease-out both,vybe-meme-wobble 1s ease-in-out 1.6s infinite"
+              : "vybe-gift-pop 0.55s ease-out,vybe-ufo-hover 2.4s ease-in-out 0.55s infinite"
+            };`
+          : `animation:vybe-gift-pop 0.55s ease-out,vybe-gift-float 2.2s ease-in-out 0.55s infinite` +
+            `${poseidon || lucifer ? ",vybe-lightning-shake 0.5s ease-in-out 0.55s 8" : ""};`) +
+      `filter:drop-shadow(0 0 ${Math.round(base * 0.09)}px ${lucifer ? "rgba(249,115,22,0.95)" : poseidon ? "rgba(56,189,248,0.95)" : cute ? "rgba(244,114,182,0.95)" : meme ? "rgba(163,230,53,0.95)" : "rgba(217,70,239,0.9)"});`;
     overlay.appendChild(giftIconEl);
 
     // A küldő arca az ajándékon: friss szelfi, vagy profilkép.
@@ -424,7 +523,9 @@ export const prerender = false;
       // megérinti/puszit ad (szívek pattannak ki), majd visszahúzódik.
       (cute
         ? `animation:vybe-face-kiss 3.6s ease-in-out 0.2s both,vybe-gift-pulse 1.6s ease-in-out 3.9s infinite;`
-        : `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`);
+        : meme
+          ? `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-meme-wobble 0.9s ease-in-out 0.8s infinite;`
+          : `animation:vybe-gift-pop 0.6s ease-out 0.15s backwards,vybe-gift-pulse 1.6s ease-in-out 0.8s infinite;`);
     const faceUrl = selfie || avatarUrl;
     if (faceUrl) {
       const img = document.createElement("img");
@@ -432,8 +533,8 @@ export const prerender = false;
       img.alt = senderName;
       img.style.cssText =
         `width:${facePx}px;height:${facePx}px;border-radius:50%;object-fit:cover;` +
-        `border:${Math.max(3, Math.round(base * 0.012))}px solid ${cute ? "#f472b6" : huge ? "#facc15" : "#e879f9"};` +
-        `box-shadow:0 0 ${Math.round(base * 0.1)}px ${cute ? "rgba(244,114,182,0.95)" : "rgba(217,70,239,0.9)"};background:#4c1d95;`;
+        `border:${Math.max(3, Math.round(base * 0.012))}px solid ${cute ? "#f472b6" : meme ? "#a3e635" : huge ? "#facc15" : "#e879f9"};` +
+        `box-shadow:0 0 ${Math.round(base * 0.1)}px ${cute ? "rgba(244,114,182,0.95)" : meme ? "rgba(163,230,53,0.95)" : "rgba(217,70,239,0.9)"};background:#4c1d95;`;
       faceWrap.appendChild(img);
     } else {
       const ph = document.createElement("div");
@@ -605,7 +706,7 @@ export const prerender = false;
 
     const catalogEl = document.getElementById("gift-catalog")!;
     catalogEl.innerHTML = "";
-    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"], ["cuki", "💕 Cuki ajándékok"]] as const) {
+    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"], ["cuki", "💕 Cuki ajándékok"], ["mem", "🤣 Mém ajándékok"]] as const) {
       const heading = document.createElement("p");
       heading.className = "mb-1 text-sm font-black text-purple-100";
       heading.textContent = label;
@@ -622,7 +723,9 @@ export const prerender = false;
               : "border-2 border-yellow-300/80 bg-gradient-to-b from-indigo-900 to-purple-950 text-yellow-100 shadow-[0_0_18px_rgba(250,204,21,0.55)] hover:from-indigo-800"
             : kind === "cuki"
               ? "border border-pink-400/60 bg-gradient-to-b from-pink-950/80 to-purple-950 text-pink-100 shadow-[0_0_12px_rgba(244,114,182,0.35)] hover:from-pink-900/80"
-              : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
+              : kind === "mem"
+                ? "border border-lime-400/60 bg-gradient-to-b from-lime-950/80 to-purple-950 text-lime-100 shadow-[0_0_12px_rgba(163,230,53,0.35)] hover:from-lime-900/80"
+                : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
           (iAmHost || !giftTargetId ? " cursor-not-allowed opacity-50" : "");
         btn.disabled = iAmHost || !giftTargetId;
         btn.innerHTML = `<span class="text-3xl">${gift.icon}</span><span class="text-xs">${escapeHtml(gift.name)}</span><span class="text-xs text-fuchsia-300">${gift.points} pont</span>`;

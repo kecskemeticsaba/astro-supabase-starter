@@ -82,6 +82,41 @@ export const prerender = false;
 <script>
   import { getSupabase } from "../utils/database";
   import { notifyFollowersLive, recordBattleResult } from "../utils/community-client";
+  import { Capacitor } from "@capacitor/core";
+  import { NativeBiometric } from "@capgo/capacitor-native-biometric";
+
+  // Nagy ajándék megerősítése: az appban a telefon saját arcfelismerése /
+  // ujjlenyomata (mint a banki appokban), arcadatot nem tárolunk.
+  // Ha a biometria nem elérhető, vagy böngészőben fut az oldal,
+  // a szokásos megerősítő ablak jelenik meg.
+  async function confirmBigGift(points: number, name: string): Promise<boolean> {
+    if (Capacitor.isNativePlatform()) {
+      let biometricAvailable = false;
+      try {
+        const available = await NativeBiometric.isAvailable({ useFallback: false });
+        biometricAvailable = available.isAvailable;
+      } catch {
+        biometricAvailable = false;
+      }
+      if (biometricAvailable) {
+        try {
+          await NativeBiometric.verifyIdentity({
+            title: "Nagy ajándék",
+            subtitle: `${points} pont ${name} részére`,
+            reason: "Erősítsd meg a nagy ajándékot arcfelismeréssel vagy ujjlenyomattal",
+            negativeButtonText: "Mégse",
+            maxAttempts: 3,
+          });
+          return true;
+        } catch {
+          // Megszakította vagy nem sikerült a biometrikus megerősítés:
+          // nem megy ajándék, és nem zavarjuk hibaüzenettel.
+          return false;
+        }
+      }
+    }
+    return confirm(`Nagy ajándék: ${points} pont ${name} részére. Biztosan elküldöd?`);
+  }
 
   const LK = (window as any).LivekitClient;
   const msgEl = document.getElementById("elo-msg")!;
@@ -93,6 +128,7 @@ export const prerender = false;
   let room: any = null;
   let myIdentity = "";
   let myName = "";
+  let myAvatar = "";
   let isBattle = false;
   let isHost = false;
   const scores = new Map<string, number>();
@@ -133,6 +169,55 @@ export const prerender = false;
     return json;
   }
 
+  // Ajándék-animáció: a küldő arca (profilképe), neve és az ajándék
+  // ikonja jelenik meg látványosan mindkét félnél pár másodpercre.
+  let giftTimer: number | undefined;
+  function showGiftAnimation(senderName: string, avatarUrl: string, points: number, targetName: string) {
+    document.getElementById("gift-overlay")?.remove();
+    const big = points >= 100;
+    const icon = big ? "👑" : points >= 10 ? "🎁" : "⚡";
+    const overlay = document.createElement("div");
+    overlay.id = "gift-overlay";
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;pointer-events:none;";
+    const card = document.createElement("div");
+    card.style.cssText =
+      "display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 32px;border-radius:24px;" +
+      "background:rgba(46,16,101,0.92);border:2px solid rgba(232,121,249,0.8);color:#fff;text-align:center;" +
+      "box-shadow:0 0 40px rgba(217,70,239,0.8);animation:vybe-gift-pop 0.45s ease-out;";
+    const size = big ? 128 : 80;
+    if (avatarUrl) {
+      const img = document.createElement("img");
+      img.src = avatarUrl;
+      img.alt = senderName;
+      img.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:4px solid #e879f9;`;
+      card.appendChild(img);
+    } else {
+      const ph = document.createElement("div");
+      ph.textContent = "⚡";
+      ph.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${size / 2}px;background:#4c1d95;border:4px solid #e879f9;`;
+      card.appendChild(ph);
+    }
+    const title = document.createElement("p");
+    title.style.cssText = `font-size:${big ? 30 : 22}px;font-weight:900;margin:0;`;
+    title.textContent = `${icon} +${points}`;
+    const sub = document.createElement("p");
+    sub.style.cssText = "font-size:16px;font-weight:700;margin:0;color:#f5d0fe;";
+    sub.textContent = `${senderName} ajándékot küldött ${targetName} részére`;
+    card.append(title, sub);
+    overlay.appendChild(card);
+    if (!document.getElementById("vybe-gift-style")) {
+      const style = document.createElement("style");
+      style.id = "vybe-gift-style";
+      style.textContent =
+        "@keyframes vybe-gift-pop{0%{transform:scale(0.4);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}";
+      document.head.appendChild(style);
+    }
+    document.body.appendChild(overlay);
+    window.clearTimeout(giftTimer);
+    giftTimer = window.setTimeout(() => overlay.remove(), big ? 4000 : 2500);
+  }
+
   function addChat(name: string, text: string) {
     const p = document.createElement("p");
     p.innerHTML = `<span class="font-bold text-purple-300">${escapeHtml(name)}:</span> ${escapeHtml(text)}`;
@@ -167,10 +252,17 @@ export const prerender = false;
         const btn = document.createElement("button");
         btn.className = "truncate rounded-full border border-purple-400/60 px-2 py-1 text-xs font-bold text-purple-100 hover:bg-purple-600/40";
         btn.textContent = `${label} ${name}`;
-        btn.onclick = () => {
-          if (points >= 100 && !confirm(`Nagy ajándék: ${points} pont ${name} részére. Biztosan elküldöd?`)) return;
+        btn.onclick = async () => {
+          if (points >= 100 && !(await confirmBigGift(points, name))) return;
           scores.set(id, (scores.get(id) ?? 0) + points);
-          sendData({ type: "score", side: id, points, all: Object.fromEntries(scores) });
+          sendData({
+            type: "score",
+            side: id,
+            points,
+            all: Object.fromEntries(scores),
+            gift: { senderName: myName, avatarUrl: myAvatar, points, targetName: name },
+          });
+          showGiftAnimation(myName, myAvatar, points, name);
           refreshBattleBar();
         };
         giftEl.appendChild(btn);
@@ -254,6 +346,18 @@ export const prerender = false;
     if (!info) return;
     myIdentity = info.identity;
     myName = info.name;
+    // Saját profilkép az ajándék-animációhoz.
+    try {
+      const supabase = getSupabase();
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+      const uid = sessionData.session?.user?.id;
+      if (supabase && uid) {
+        const { data: profile } = await supabase.from("profiles").select("avatar_url").eq("id", uid).maybeSingle();
+        myAvatar = profile?.avatar_url ?? "";
+      }
+    } catch {
+      myAvatar = "";
+    }
     isBattle = info.room.startsWith("parbaj-");
     isHost = info.publish && (body.battle === true || !body.room);
     scores.clear();
@@ -312,6 +416,14 @@ export const prerender = false;
               }
             } else {
               scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
+            }
+            if (data.gift && typeof data.gift === "object") {
+              showGiftAnimation(
+                String(data.gift.senderName ?? participant?.name ?? "Valaki"),
+                String(data.gift.avatarUrl ?? ""),
+                Number(data.gift.points) || 0,
+                String(data.gift.targetName ?? ""),
+              );
             }
             refreshBattleBar();
           }

@@ -21,6 +21,7 @@
     "@capacitor/cli": "^9.1.1",
     "@capacitor/core": "^9.1.1",
     "@capacitor/push-notifications": "^9.0.2",
+    "@capgo/capacitor-native-biometric": "^9.0.1",
     "@supabase/supabase-js": "^2.48.1",
     "@tailwindcss/vite": "^4.0.1",
     "astro": "^5.1.10",

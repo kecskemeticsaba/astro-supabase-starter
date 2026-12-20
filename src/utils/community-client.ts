@@ -221,9 +221,14 @@ export function initSignOut(): void {
   const btn = el<HTMLButtonElement>('btn-signout')
   if (!btn) return
   btn.addEventListener('click', async () => {
-    const client = getSupabase()
-    if (client) await client.auth.signOut()
-    window.location.href = '/auth'
+    btn.disabled = true
+    btn.textContent = 'Kilépés…'
+    try {
+      const client = getSupabase()
+      if (client) await client.auth.signOut()
+    } finally {
+      window.location.href = '/auth'
+    }
   })
 }
 
@@ -238,9 +243,9 @@ export async function initHeaderAuth(): Promise<void> {
   const name = profile?.display_name || profile?.username || 'Profilom'
   const href = profile?.username ? `/profile/${profile.username}` : '/profile/edit'
   area.innerHTML =
-    `<a href="${href}" class="hover:underline">${escapeHtml(name)}</a> ` +
-    `<a href="/profile/edit" class="hover:underline">Szerkesztés</a> ` +
-    `<button id="btn-signout" type="button" class="hover:underline">Kilépés</button>`
+    `<a href="${href}" class="chip-nav">👤 ${escapeHtml(name)}</a> ` +
+    `<a href="/profile/edit" class="chip-nav">Szerkesztés</a> ` +
+    `<button id="btn-signout" type="button" class="chip-nav">🚪 Kilépés</button>`
   initSignOut()
 }
 

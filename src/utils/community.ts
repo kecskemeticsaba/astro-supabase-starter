@@ -34,6 +34,14 @@ export function formatDate(iso: string): string {
   }
 }
 
+// A tulajdonos kérésére elrejtett, korábban feltöltött VYBE-zenék:
+// nem törlődnek, csak nem jelennek meg a felületeken.
+function hideVybeMusic(posts: PostWithAuthor[]): PostWithAuthor[] {
+  return posts.filter(
+    (post) => !(post.media_type === 'audio' && /^VYBE\s*[–-]/.test(post.content ?? '')),
+  )
+}
+
 const POST_SELECT =
   '*, author:profiles!posts_author_id_fkey(*), group:groups!posts_group_id_fkey(id, name, slug)'
 
@@ -50,7 +58,7 @@ export async function fetchFeed(limit = 50): Promise<PostWithAuthor[]> {
     console.error('Hírfolyam betöltése nem sikerült:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 export async function fetchPostsByAuthor(authorId: string): Promise<PostWithAuthor[]> {
@@ -65,7 +73,7 @@ export async function fetchPostsByAuthor(authorId: string): Promise<PostWithAuth
     console.error('Bejegyzések betöltése nem sikerült:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 export async function fetchPostsByGroup(groupId: string): Promise<PostWithAuthor[]> {
@@ -80,7 +88,7 @@ export async function fetchPostsByGroup(groupId: string): Promise<PostWithAuthor
     console.error('Csoport bejegyzései nem tölthetők be:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 export async function fetchProfileByUsername(username: string): Promise<Profile | null> {
@@ -159,7 +167,7 @@ export async function fetchPostsByMediaType(mediaType: 'video' | 'audio' | 'imag
     console.error('Média-bejegyzések betöltése nem sikerült:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 /**
@@ -187,7 +195,7 @@ export async function fetchPostsByMediaTypeOrLink(
     console.error('Média-bejegyzések betöltése nem sikerült:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 /** Trendek: a legkedveltebb bejegyzések elöl. */
@@ -204,7 +212,7 @@ export async function fetchTrendingPosts(limit = 50): Promise<PostWithAuthor[]> 
     console.error('Trendek betöltése nem sikerült:', error)
     return []
   }
-  return (data ?? []) as unknown as PostWithAuthor[]
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
 }
 
 /** Közösség: az összes tag profilja. */

@@ -32,17 +32,17 @@ const { title, hideHeader = false, pageClass = "" } = Astro.props;
     <Footer />
     <!-- Mobil alsó menü: telefonon mindig kéznél van, középen a kiemelt Videók gomb. Asztali gépen rejtett. -->
     <nav
-      class="fixed inset-x-0 bottom-0 z-50 flex items-end justify-around border-t border-purple-500/50 bg-[#1E1238]/95 py-2 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+      class="fixed inset-x-0 bottom-0 z-50 grid w-full grid-cols-5 items-end border-t border-purple-500/50 bg-[#1E1238]/95 py-2 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
       aria-label="Főmenü"
     >
-      <a href="/feed" class="px-2 py-2 text-sm font-bold text-purple-300" data-i18n="feed">Hírfolyam</a>
-      <a href="/kereses" class="px-2 py-2 text-sm font-bold text-purple-300" aria-label="Keresés">🔍</a>
-      <a href="/videok" class="bottom-nav-videos" aria-label="Videók">
+      <a href="/feed" class="px-1 py-2 text-center text-sm font-bold text-purple-300" data-i18n="feed">Hírfolyam</a>
+      <a href="/kereses" class="px-1 py-2 text-center text-sm font-bold text-purple-300" aria-label="Keresés">🔍</a>
+      <a href="/videok" class="bottom-nav-videos justify-self-center" aria-label="Videók">
         <span class="text-2xl leading-none">🎬</span>
         <span class="text-xs font-black leading-none" data-i18n="videosPlain">Videók</span>
       </a>
-      <a href="/ertesitesek" class="relative px-3 py-2 text-sm font-bold text-purple-300" aria-label="Értesítések">🔔<span class="notif-badge absolute -right-1 -top-1 hidden rounded-full bg-fuchsia-600 px-1.5 text-xs font-black text-white"></span></a>
-      <a href="/profile/edit" class="px-3 py-2 text-sm font-bold text-purple-300" data-i18n="myProfile">Profilom</a>
+      <a href="/ertesitesek" class="relative px-1 py-2 text-center text-sm font-bold text-purple-300" aria-label="Értesítések">🔔<span class="notif-badge absolute right-2 top-1 hidden rounded-full bg-fuchsia-600 px-1.5 text-xs font-black text-white"></span></a>
+      <a href="/profile/edit" class="px-1 py-2 text-center text-sm font-bold text-purple-300" data-i18n="myProfile">Profilom</a>
     </nav>
   </body>
 </html>

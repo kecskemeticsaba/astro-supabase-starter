@@ -301,15 +301,20 @@ export function initPostForm(): void {
     const fallback = mediaType === 'audio' ? '🎵 Hangbejegyzés' : mediaType === 'video' ? '🎬 Videó' : mediaType === 'image' ? '🖼️ Kép' : ''
     const priceRaw = el<HTMLInputElement>('post-price')?.value.trim() ?? ''
     const price = priceRaw ? Number.parseInt(priceRaw, 10) : null
-    const { error } = await client.from('posts').insert({
-      author_id: userId,
-      content: content || fallback,
-      group_id: groupId,
-      media_url: mediaUrl,
-      media_type: mediaType,
-      price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
-    })
+    const { data: newPost, error } = await client
+      .from('posts')
+      .insert({
+        author_id: userId,
+        content: content || fallback,
+        group_id: groupId,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
+      })
+      .select('id')
+      .single()
     if (error) return showMsg('msg', `Nem sikerült közzétenni: ${error.message}`)
+    await notifyNewPost(client, userId, newPost?.id ?? null, groupId)
     window.location.reload()
   })
 }
@@ -1020,6 +1025,7 @@ export function initStories(): void {
         caption,
       })
       if (error) return showMsg('story-msg', `A történet közzététele nem sikerült: ${error.message}`)
+      await notifyNewStory(client, userId)
       window.location.reload()
     })
 
@@ -1322,12 +1328,39 @@ export function initVideoFeed(): void {
   })
 }
 
-/** Értesítés küldése egy felhasználónak (követés/kedvelés/élő). */
+export type NotificationType =
+  | 'follow'
+  | 'like'
+  | 'live'
+  | 'comment'
+  | 'message'
+  | 'post'
+  | 'story'
+  | 'group_post'
+  | 'battle'
+
+/** Push értesítés egy címzett telefonjára (a szerver küldi, ha be van állítva). */
+async function pushTo(client: SupabaseClient, recipientId: string, type: NotificationType): Promise<void> {
+  try {
+    const { data } = await client.auth.getSession()
+    if (!data.session) return
+    await fetch('/api/push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${data.session.access_token}`,
+      },
+      body: JSON.stringify({ recipientId, type }),
+    })
+  } catch {}
+}
+
+/** Értesítés küldése egy felhasználónak (követés/kedvelés/komment/üzenet). */
 export async function notify(
   client: SupabaseClient,
   actorId: string,
   userId: string,
-  type: 'follow' | 'like' | 'live' | 'comment' | 'message',
+  type: NotificationType,
   postId: string | null = null,
 ): Promise<void> {
   if (actorId === userId) return
@@ -1337,36 +1370,63 @@ export async function notify(
     type,
     post_id: postId,
   })
-  // Push értesítés a címzett telefonjára (a szerver küldi, ha be van állítva).
-  try {
-    const { data } = await client.auth.getSession()
-    if (data.session) {
-      await fetch('/api/push', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${data.session.access_token}`,
-        },
-        body: JSON.stringify({ recipientId: userId, type }),
-      })
-    }
-  } catch {}
+  await pushTo(client, userId, type)
 }
 
-/** Élő indításakor minden követő értesítést kap. */
-export async function notifyFollowersLive(): Promise<void> {
+/**
+ * Értesítés sok címzettnek egyszerre (követők, csoporttagok).
+ * Saját magának senki nem kap, címzettenként egy értesítés megy.
+ */
+async function notifyMany(
+  client: SupabaseClient,
+  actorId: string,
+  recipientIds: string[],
+  type: NotificationType,
+  postId: string | null = null,
+): Promise<void> {
+  const recipients = [...new Set(recipientIds)].filter((id) => id && id !== actorId)
+  if (recipients.length === 0) return
+  await client.from('notifications').insert(
+    recipients.map((user_id) => ({ user_id, actor_id: actorId, type, post_id: postId })),
+  )
+  await Promise.all(recipients.map((id) => pushTo(client, id, type)))
+}
+
+async function followerIds(client: SupabaseClient, userId: string): Promise<string[]> {
+  const { data } = await client.from('follows').select('follower_id').eq('following_id', userId)
+  return (data ?? []).map((r) => r.follower_id)
+}
+
+/** Élő adás / párbaj indításakor minden követő értesítést kap (appban + push). */
+export async function notifyFollowersLive(type: 'live' | 'battle' = 'live'): Promise<void> {
   const client = getSupabase()
   if (!client) return
   const userId = await currentUserId(client)
   if (!userId) return
-  const { data } = await client.from('follows').select('follower_id').eq('following_id', userId)
-  const rows = (data ?? []).map((r) => ({
-    user_id: r.follower_id,
-    actor_id: userId,
-    type: 'live',
-    post_id: null,
-  }))
-  if (rows.length > 0) await client.from('notifications').insert(rows)
+  await notifyMany(client, userId, await followerIds(client, userId), type)
+}
+
+/**
+ * Új bejegyzés: a követők értesítést kapnak; csoportbejegyzésnél a csoport
+ * tagjai is (aki mindkettő, csak egyet kap).
+ */
+export async function notifyNewPost(
+  client: SupabaseClient,
+  authorId: string,
+  postId: string | null,
+  groupId: string | null,
+): Promise<void> {
+  const recipients = await followerIds(client, authorId)
+  if (groupId) {
+    const { data } = await client.from('group_members').select('user_id').eq('group_id', groupId)
+    recipients.push(...(data ?? []).map((r) => r.user_id))
+  }
+  await notifyMany(client, authorId, recipients, groupId ? 'group_post' : 'post', postId)
+}
+
+/** Új történet: a követők értesítést kapnak. */
+export async function notifyNewStory(client: SupabaseClient, authorId: string): Promise<void> {
+  await notifyMany(client, authorId, await followerIds(client, authorId), 'story')
 }
 
 /** Fejléc + alsó menü: olvasatlan értesítések száma a 🔔 jelvényen. */
@@ -1414,7 +1474,7 @@ export function initNotifications(): void {
     const rows = data ?? []
     if (rows.length === 0) {
       list.innerHTML =
-        '<p class="text-purple-300/70">Még nincs értesítésed. Amikor valaki bekövet, kedveli a bejegyzésed vagy élőt indít, itt fogod látni.</p>'
+        '<p class="text-purple-300/70">Még nincs értesítésed. Amikor valaki bekövet, kedveli a bejegyzésed, posztol, történetet tesz közzé vagy élőt indít, itt fogod látni.</p>'
       return
     }
     const actorIds = [...new Set(rows.map((r) => r.actor_id))]
@@ -1433,9 +1493,25 @@ export function initNotifications(): void {
             ? 'kommentelt a bejegyzésedhez 💬'
             : type === 'message'
               ? 'üzenetet küldött neked ✉️'
-              : 'élő adást indított 📡'
+              : type === 'post'
+                ? 'új bejegyzést tett közzé 📝'
+                : type === 'group_post'
+                  ? 'új bejegyzést tett közzé egy csoportodban 👥'
+                  : type === 'story'
+                    ? 'új történetet tett közzé ⭕'
+                    : type === 'battle'
+                      ? 'párbajt indított ⚔️'
+                      : 'élő adást indított 📡'
     const linkFor = (type: string, username: string): string =>
-      type === 'live' ? '/elo' : type === 'message' ? `/uzenetek?user=${username}` : type === 'like' || type === 'comment' ? '/feed' : `/profile/${username}`
+      type === 'live' || type === 'battle'
+        ? '/elo'
+        : type === 'message'
+          ? `/uzenetek?user=${username}`
+          : type === 'like' || type === 'comment' || type === 'post' || type === 'story'
+            ? '/feed'
+            : type === 'group_post'
+              ? '/groups'
+              : `/profile/${username}`
     list.innerHTML = rows
       .map((r) => {
         const actor = actors.get(r.actor_id)
@@ -2697,16 +2773,21 @@ export function initVideoCreator(): void {
       }
       const mediaUrl = client.storage.from('post-media').getPublicUrl(path).data.publicUrl
       const title = (el<HTMLInputElement>('vc-title')?.value ?? '').trim()
-      const { error } = await client.from('posts').insert({
-        author_id: userId,
-        content: title || `🎬 Videó zenére: ${musicTitle || 'VYBE zene'}`,
-        group_id: null,
-        media_url: mediaUrl,
-        media_type: 'video',
-        price: null,
-      })
+      const { data: newPost, error } = await client
+        .from('posts')
+        .insert({
+          author_id: userId,
+          content: title || `🎬 Videó zenére: ${musicTitle || 'VYBE zene'}`,
+          group_id: null,
+          media_url: mediaUrl,
+          media_type: 'video',
+          price: null,
+        })
+        .select('id')
+        .single()
       setProgress('')
       if (error) return msg(`Nem sikerült közzétenni: ${error.message}`)
+      await notifyNewPost(client, userId, newPost?.id ?? null, null)
       const node = el<HTMLElement>('vc-msg')
       if (node) {
         node.innerHTML =

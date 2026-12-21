@@ -10,6 +10,10 @@ const TEXTS: Record<string, { body: string; url: string }> = {
   live: { body: "élő adást indított 📡", url: "/elo" },
   comment: { body: "kommentelt a bejegyzésedhez 💬", url: "/feed" },
   message: { body: "üzenetet küldött neked ✉️", url: "/uzenetek" },
+  post: { body: "új bejegyzést tett közzé 📝", url: "/feed" },
+  group_post: { body: "új bejegyzést tett közzé egy csoportodban 👥", url: "/groups" },
+  story: { body: "új történetet tett közzé ⭕", url: "/feed" },
+  battle: { body: "párbajt indított ⚔️", url: "/elo" },
 };
 
 function base64url(input: string | Buffer): string {

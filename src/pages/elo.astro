@@ -1264,7 +1264,7 @@ export const prerender = false;
       } catch {}
       try {
         await room.localParticipant.setCameraEnabled(true);
-        void notifyFollowersLive();
+        void notifyFollowersLive(isBattle ? "battle" : "live");
         const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
         if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
       } catch {

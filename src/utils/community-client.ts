@@ -11,6 +11,7 @@ import {
   extractSunoShortLink,
 } from './embeds'
 import { Capacitor } from '@capacitor/core'
+import { currentLang } from './i18n'
 import { Browser } from '@capacitor/browser'
 import { App } from '@capacitor/app'
 
@@ -175,10 +176,12 @@ export function initAuthForm(): void {
     modeInput.value = mode
     if (signupBtn) signupBtn.className = mode === 'signup' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
     if (signinBtn) signinBtn.className = mode === 'signin' ? 'tesla-btn flex-1' : 'flex-1 rounded-full px-4 py-2 font-bold text-white'
-    if (submitLabel) submitLabel.textContent = mode === 'signup' ? 'Regisztráció' : 'Bejelentkezés'
-    if (switchText) switchText.textContent = mode === 'signup' ? 'Már van fiókod?' : 'Még nincs fiókod?'
-    if (switchLink) switchLink.textContent = mode === 'signup' ? 'Jelentkezz be!' : 'Regisztrálj most!'
+    const en = currentLang() === 'en'
+    if (submitLabel) { submitLabel.removeAttribute('data-i18n'); submitLabel.textContent = mode === 'signup' ? (en ? 'Sign up' : 'Regisztráció') : (en ? 'Sign in' : 'Bejelentkezés') }
+    if (switchText) { switchText.removeAttribute('data-i18n'); switchText.textContent = mode === 'signup' ? (en ? 'Already have an account?' : 'Már van fiókod?') : (en ? "Don't have an account yet?" : 'Még nincs fiókod?') }
+    if (switchLink) { switchLink.removeAttribute('data-i18n'); switchLink.textContent = mode === 'signup' ? (en ? 'Sign in!' : 'Jelentkezz be!') : (en ? 'Register now!' : 'Regisztrálj most!') }
   }
+  window.addEventListener('vybe-lang-change', () => setMode(modeInput.value === 'signup' ? 'signup' : 'signin'))
   signupBtn?.addEventListener('click', () => setMode('signup'))
   signinBtn?.addEventListener('click', () => setMode('signin'))
   switchLink?.addEventListener('click', () => {
@@ -222,7 +225,7 @@ export function initSignOut(): void {
   if (!btn) return
   btn.addEventListener('click', async () => {
     btn.disabled = true
-    btn.textContent = 'Kilépés…'
+    btn.textContent = currentLang() === 'en' ? 'Signing out…' : 'Kilépés…'
     try {
       const client = getSupabase()
       if (client) await client.auth.signOut()
@@ -240,13 +243,18 @@ export async function initHeaderAuth(): Promise<void> {
   const { data } = await client.auth.getUser()
   if (!data.user) return
   const { data: profile } = await client.from('profiles').select('username,display_name').eq('id', data.user.id).single()
-  const name = profile?.display_name || profile?.username || 'Profilom'
+  const name = profile?.display_name || profile?.username || (currentLang() === 'en' ? 'My profile' : 'Profilom')
   const href = profile?.username ? `/profile/${profile.username}` : '/profile/edit'
-  area.innerHTML =
-    `<a href="${href}" class="chip-nav">👤 ${escapeHtml(name)}</a> ` +
-    `<a href="/profile/edit" class="chip-nav">Szerkesztés</a> ` +
-    `<button id="btn-signout" type="button" class="chip-nav">🚪 Kilépés</button>`
-  initSignOut()
+  const render = (): void => {
+    const en = currentLang() === 'en'
+    area.innerHTML =
+      `<a href="${href}" class="chip-nav">👤 ${escapeHtml(name)}</a> ` +
+      `<a href="/profile/edit" class="chip-nav">⚙️ ${en ? 'Settings' : 'Beállítások'}</a> ` +
+      `<button id="btn-signout" type="button" class="chip-nav">🚪 ${en ? 'Sign out' : 'Kilépés'}</button>`
+    initSignOut()
+  }
+  render()
+  window.addEventListener('vybe-lang-change', render)
 }
 
 /** Create-post form. data-group-id (optional) posts into a group.
@@ -2692,5 +2700,49 @@ export function initVideoCreator(): void {
       busy = false
       if (publishBtn.textContent !== '✅ Közzétéve') publishBtn.disabled = false
     }
+  })
+}
+
+
+/** Account settings on /profile/edit: shows the signed-in email, lets the
+ *  user set a new password, and reports/requests notification permission. */
+export async function initAccountSettings(): Promise<void> {
+  const emailEl = el<HTMLElement>('account-email')
+  if (!emailEl) return
+  const en = (): boolean => currentLang() === 'en'
+  const client = getSupabase()
+  if (!client) { emailEl.textContent = '—'; return }
+  const { data } = await client.auth.getUser()
+  emailEl.textContent = data.user?.email ?? (en() ? 'Not signed in' : 'Nincs bejelentkezve')
+
+  const notifBtn = el<HTMLButtonElement>('btn-enable-notifs')
+  const notifState = el<HTMLElement>('notif-state')
+  const showNotifState = (): void => {
+    if (!notifState) return
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported'
+    notifState.textContent = en()
+      ? { granted: 'Notifications are on.', denied: 'Notifications are blocked in the phone/browser settings.', default: 'Notifications are not enabled yet.', unsupported: 'This browser does not support notifications.' }[perm]
+      : { granted: 'Az értesítések be vannak kapcsolva.', denied: 'Az értesítések le vannak tiltva a telefon/böngésző beállításaiban.', default: 'Az értesítések még nincsenek engedélyezve.', unsupported: 'Ez a böngésző nem támogatja az értesítéseket.' }[perm]
+    if (notifBtn) notifBtn.classList.toggle('hidden', perm !== 'default')
+  }
+  showNotifState()
+  window.addEventListener('vybe-lang-change', showNotifState)
+  notifBtn?.addEventListener('click', async () => {
+    if ('Notification' in window) await Notification.requestPermission().catch(() => undefined)
+    showNotifState()
+  })
+
+  const form = el<HTMLFormElement>('password-form')
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const password = el<HTMLInputElement>('account-new-password')?.value ?? ''
+    if (password.length < 6) {
+      return showMsg('password-msg', en() ? 'The new password must be at least 6 characters.' : 'Az új jelszó legalább 6 karakter legyen.')
+    }
+    showMsg('password-msg', en() ? 'Working…' : 'Dolgozom…', true)
+    const { error } = await client.auth.updateUser({ password })
+    if (error) return showMsg('password-msg', (en() ? 'Password change failed: ' : 'A jelszó módosítása nem sikerült: ') + error.message)
+    form.reset()
+    showMsg('password-msg', en() ? 'Password changed. Use the new password next time you sign in.' : 'Jelszó módosítva. Legközelebb az új jelszóval lépj be.', true)
   })
 }

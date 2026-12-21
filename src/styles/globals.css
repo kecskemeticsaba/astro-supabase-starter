@@ -6,6 +6,9 @@
   /* Telefonos app: a notch / gesztus-sáv ne takarja ki a tartalmat. */
   html {
     min-height: 100dvh;
+    /* Az oldal ne csússzon oldalra telefonon. */
+    overflow-x: clip;
+    max-width: 100%;
   }
   body {
     min-height: 100dvh;
@@ -13,6 +16,8 @@
     padding-bottom: env(safe-area-inset-bottom);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+    overflow-x: clip;
+    max-width: 100%;
     background:
       radial-gradient(ellipse 80% 50% at 50% -10%, rgba(157, 78, 221, 0.35), transparent),
       radial-gradient(ellipse 60% 40% at 90% 110%, rgba(124, 77, 255, 0.25), transparent),
@@ -35,6 +40,9 @@
   }
   img {
     @apply border rounded-sm border-neutral-500;
+  }
+  img, video, iframe, canvas, svg {
+    max-width: 100%;
   }
 }
 
@@ -187,14 +195,23 @@
   }
 }
 
+/* Nyugodt fénylés méretváltozás nélkül: a korábbi scale-pulzálás
+   ikonvillogást és oldalra csúszást okozott telefonon. */
 @keyframes tesla-pulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 14px rgba(157, 78, 221, 0.55); }
-  50% { transform: scale(1.04); box-shadow: 0 0 30px rgba(157, 78, 221, 0.95), 0 0 48px rgba(255, 225, 77, 0.35); }
+  0%, 100% { box-shadow: 0 0 14px rgba(157, 78, 221, 0.55); }
+  50% { box-shadow: 0 0 24px rgba(157, 78, 221, 0.8); }
 }
 
 @keyframes bolt-flicker {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.55; transform: scale(1.18); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @keyframes frame-glow {

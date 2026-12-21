@@ -1244,6 +1244,24 @@ export const prerender = false;
     publishing = info.publish === true;
     document.getElementById("btn-camera")!.classList.toggle("hidden", !publishing);
     if (info.publish) {
+      // Első belépéskor a telefon engedélyt kér a kamerához és a mikrofonhoz.
+      // Előtte magyarul elmagyarázzuk, miért kell, hogy a tesztelő elfogadja.
+      try {
+        const states = await Promise.all(
+          ["camera", "microphone"].map(async (name) => {
+            try {
+              return (await navigator.permissions.query({ name: name as PermissionName })).state;
+            } catch {
+              return "prompt";
+            }
+          }),
+        );
+        if (states.some((s) => s === "prompt")) {
+          showMsg(
+            "A telefon most engedélyt kér a kamerához és a mikrofonhoz – koppints az „Engedélyezés” gombra, hogy lássanak és halljanak az élő adásban. Csak az adás alatt használjuk, nem rögzítjük.",
+          );
+        }
+      } catch {}
       try {
         await room.localParticipant.setCameraEnabled(true);
         void notifyFollowersLive();

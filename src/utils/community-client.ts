@@ -763,6 +763,7 @@ type MemberProfile = {
   username: string
   display_name: string | null
   avatar_url: string | null
+  cover_url: string | null
 }
 
 /** Közösség oldal teteje: kiemelt „Követőim” rész névkeresővel.
@@ -791,7 +792,7 @@ export function initMyFollowers(): void {
     if (followerIds.length > 0) {
       const { data } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .in('id', followerIds)
       followers = (data ?? []) as MemberProfile[]
       followers.sort((a, b) =>
@@ -813,10 +814,16 @@ export function initMyFollowers(): void {
       const rows = visible
         .map((f) => {
           const mutual = followingIds.has(f.id)
+          const cover = f.cover_url
+            ? `<a href="/profile/${escapeHtml(f.username)}" class="mb-2 block"><img src="${escapeHtml(f.cover_url)}" alt="" class="h-16 w-full rounded-xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+            : ''
+          const avatarOverlap = f.cover_url ? ' -mt-8 ml-2 shadow-[0_0_12px_rgba(217,70,239,0.6)]' : ''
           const avatar = f.avatar_url
-            ? `<img src="${escapeHtml(f.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border border-fuchsia-400/60 object-cover" loading="lazy" />`
-            : '<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-fuchsia-400/60 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>'
-          return `<div class="flex items-center gap-3 rounded-xl border border-purple-500/30 bg-purple-950/50 p-3">
+            ? `<img src="${escapeHtml(f.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
+            : `<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-xl${avatarOverlap}" aria-hidden="true">⚡</span>`
+          return `<div class="rounded-xl border border-purple-500/30 bg-purple-950/50 p-3">
+            ${cover}
+            <div class="flex items-center gap-3">
             ${avatar}
             <div class="min-w-0 flex-1">
               <a href="/profile/${escapeHtml(f.username)}" class="font-bold text-purple-200 hover:underline">${escapeHtml(f.display_name || f.username)}</a>
@@ -824,6 +831,7 @@ export function initMyFollowers(): void {
               ${mutual ? '<p class="text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
             </div>
             <button type="button" class="follow-back-btn ${mutual ? 'vybe-btn-ghost' : 'tesla-btn'} shrink-0" data-profile-id="${f.id}" data-following="${mutual ? 'true' : 'false'}">${mutual ? 'Követed ✓' : 'Visszakövetés'}</button>
+            </div>
           </div>`
         })
         .join('')
@@ -905,14 +913,14 @@ export function initStories(): void {
     if (userIds.length > 0) {
       const { data } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .in('id', userIds)
       for (const p of (data ?? []) as MemberProfile[]) profiles.set(p.id, p)
     }
     if (userId && !profiles.has(userId)) {
       const { data } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .eq('id', userId)
         .single()
       if (data) profiles.set(userId, data as MemberProfile)
@@ -1412,7 +1420,7 @@ export function initNotifications(): void {
     const actorIds = [...new Set(rows.map((r) => r.actor_id))]
     const { data: actorRows } = await client
       .from('profiles')
-      .select('id, username, display_name, avatar_url')
+      .select('id, username, display_name, avatar_url, cover_url')
       .in('id', actorIds)
     const actors = new Map<string, MemberProfile>()
     for (const a of (actorRows ?? []) as MemberProfile[]) actors.set(a.id, a)
@@ -1497,7 +1505,7 @@ export function initComments(): void {
       const authorIds = [...new Set(rows.map((r) => r.author_id))]
       const { data: authorRows } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .in('id', authorIds)
       const authors = new Map<string, MemberProfile>()
       for (const a of (authorRows ?? []) as MemberProfile[]) authors.set(a.id, a)
@@ -1814,7 +1822,7 @@ export function initMessages(): void {
       if (ids.length === 0) return map
       const { data } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .in('id', ids)
       for (const p of (data ?? []) as MemberProfile[]) map.set(p.id, p)
       return map
@@ -1901,7 +1909,7 @@ export function initMessages(): void {
     if (openUsername) {
       const { data: partner } = await client
         .from('profiles')
-        .select('id, username, display_name, avatar_url')
+        .select('id, username, display_name, avatar_url, cover_url')
         .eq('username', openUsername)
         .single()
       if (partner && mutualIds.includes(partner.id)) {
@@ -1994,7 +2002,7 @@ type SearchPost = {
 }
 
 const SEARCH_POST_SELECT =
-  'id, author_id, content, media_url, media_type, thumbnail_url, price, likes_count, created_at, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url), group:groups!posts_group_id_fkey(id, name, slug)'
+  'id, author_id, content, media_url, media_type, thumbnail_url, price, likes_count, created_at, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, cover_url), group:groups!posts_group_id_fkey(id, name, slug)'
 
 /** Ékezet-érzéketlen összehasonlításhoz (mint a követő-keresőnél). */
 function normalizeSearch(s: string): string {
@@ -2009,9 +2017,13 @@ function ilikeTerm(query: string): string {
 function searchPostCardHtml(post: SearchPost): string {
   const authorName = post.author?.display_name || post.author?.username || 'Ismeretlen'
   const authorHref = post.author?.username ? `/profile/${escapeHtml(post.author.username)}` : '#'
+  const cover = post.author?.cover_url
+    ? `<a href="${authorHref}" class="mb-2 block"><img src="${escapeHtml(post.author.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+    : ''
+  const avatarOverlap = post.author?.cover_url ? ' -mt-9 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
   const avatar = post.author?.avatar_url
-    ? `<img src="${escapeHtml(post.author.avatar_url)}" alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />`
-    : '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>'
+    ? `<img src="${escapeHtml(post.author.avatar_url)}" alt="" class="h-11 w-11 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
+    : `<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60${avatarOverlap}">⚡</span>`
   const content = post.content ?? ''
   const youTubeId = extractYouTubeId(content)
   const tikTokId = extractTikTokId(content)
@@ -2039,6 +2051,7 @@ function searchPostCardHtml(post: SearchPost): string {
     embed = `<a href="${escapeHtml(tikTokShortLink)}" target="_blank" rel="noopener noreferrer" class="mt-3 block rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 font-bold text-purple-300 hover:border-fuchsia-400">🎬 TikTok videó megnyitása ↗</a>`
   }
   return `<article data-post data-post-id="${post.id}" data-author-id="${escapeHtml(post.author_id)}" data-price="${post.price ?? ''}" class="tesla-card mb-4">
+    ${cover}
     <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
       <a href="${authorHref}" class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
         ${avatar}
@@ -2066,16 +2079,23 @@ function searchPostCardHtml(post: SearchPost): string {
 }
 
 function searchMemberHtml(member: SearchProfile): string {
+  const cover = member.cover_url
+    ? `<a href="/profile/${escapeHtml(member.username)}" class="mb-2 block"><img src="${escapeHtml(member.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+    : ''
+  const avatarOverlap = member.cover_url ? ' -mt-10 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
   const avatar = member.avatar_url
-    ? `<img src="${escapeHtml(member.avatar_url)}" alt="" class="h-14 w-14 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />`
-    : '<span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60 text-2xl" aria-hidden="true">⚡</span>'
-  return `<article class="tesla-card mb-4 flex items-center gap-4">
-    ${avatar}
-    <div class="min-w-0 flex-1">
-      <a href="/profile/${escapeHtml(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(member.display_name || member.username)}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(member.username)}</span></a>
-      ${member.bio ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(member.bio)}</p>` : ''}
+    ? `<img src="${escapeHtml(member.avatar_url)}" alt="" class="h-14 w-14 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
+    : `<span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl${avatarOverlap}" aria-hidden="true">⚡</span>`
+  return `<article class="tesla-card mb-4">
+    ${cover}
+    <div class="flex items-center gap-4">
+      ${avatar}
+      <div class="min-w-0 flex-1">
+        <a href="/profile/${escapeHtml(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(member.display_name || member.username)}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(member.username)}</span></a>
+        ${member.bio ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(member.bio)}</p>` : ''}
+      </div>
+      <button type="button" class="follow-btn tesla-btn shrink-0" data-profile-id="${member.id}" data-following="false">Követés</button>
     </div>
-    <button type="button" class="follow-btn tesla-btn shrink-0" data-profile-id="${member.id}" data-following="false">Követés</button>
   </article>`
 }
 
@@ -2137,7 +2157,7 @@ export function initSearch(): void {
     const [membersRes, postsRes] = await Promise.all([
       client
         .from('profiles')
-        .select('id, username, display_name, avatar_url, bio, created_at')
+        .select('id, username, display_name, avatar_url, cover_url, bio, created_at')
         .order('created_at', { ascending: false })
         .limit(10),
       client
@@ -2171,13 +2191,13 @@ export function initSearch(): void {
       await Promise.all([
         client
           .from('profiles')
-          .select('id, username, display_name, avatar_url, bio, created_at')
+          .select('id, username, display_name, avatar_url, cover_url, bio, created_at')
           .order('created_at', { ascending: false })
           .limit(500),
         term
           ? client
               .from('profiles')
-              .select('id, username, display_name, avatar_url, bio, created_at')
+              .select('id, username, display_name, avatar_url, cover_url, bio, created_at')
               .or(`username.ilike.%${term}%,display_name.ilike.%${term}%`)
               .limit(20)
           : Promise.resolve({ data: [] as SearchProfile[] }),

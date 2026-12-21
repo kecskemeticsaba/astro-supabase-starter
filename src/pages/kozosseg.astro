@@ -31,27 +31,34 @@ const members = await fetchMembers();
       <p class="text-purple-300/70">Még nincs tag. Regisztrálj te elsőként!</p>
     )}
     {members.map((member) => (
-      <article class="tesla-card mb-4 flex items-center gap-4">
-        {member.avatar_url ? (
-          <img src={member.avatar_url} alt="" class="h-14 w-14 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
-        ) : (
-          <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60 text-2xl" aria-hidden="true">⚡</span>
-        )}
-        <div class="min-w-0 flex-1">
-          <a href={`/profile/${member.username}`} class="font-bold text-purple-300 hover:underline">
-            {member.display_name || member.username}
-            <span class="ml-2 font-normal text-purple-300/60">@{member.username}</span>
+      <article class="tesla-card mb-4">
+        {member.cover_url && (
+          <a href={`/profile/${member.username}`} class="mb-2 block" aria-label={`${member.display_name || member.username} profilja`}>
+            <img src={member.cover_url} alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" />
           </a>
-          {member.bio && <p class="mt-1 break-words text-sm text-purple-200/80">{member.bio}</p>}
+        )}
+        <div class="flex items-center gap-4">
+          {member.avatar_url ? (
+            <img src={member.avatar_url} alt="" class:list={["h-14 w-14 shrink-0 rounded-full border-2 border-purple-950 object-cover", { "-mt-10 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]": member.cover_url }]} loading="lazy" />
+          ) : (
+            <span class:list={["flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl", { "-mt-10 ml-2": member.cover_url }]} aria-hidden="true">⚡</span>
+          )}
+          <div class="min-w-0 flex-1">
+            <a href={`/profile/${member.username}`} class="font-bold text-purple-300 hover:underline">
+              {member.display_name || member.username}
+              <span class="ml-2 font-normal text-purple-300/60">@{member.username}</span>
+            </a>
+            {member.bio && <p class="mt-1 break-words text-sm text-purple-200/80">{member.bio}</p>}
+          </div>
+          <button
+            type="button"
+            class="follow-btn tesla-btn shrink-0"
+            data-profile-id={member.id}
+            data-following="false"
+          >
+            Követés
+          </button>
         </div>
-        <button
-          type="button"
-          class="follow-btn tesla-btn shrink-0"
-          data-profile-id={member.id}
-          data-following="false"
-        >
-          Követés
-        </button>
       </article>
     ))}
   </div>

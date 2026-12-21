@@ -19,12 +19,17 @@ const sunoShortLink = sunoId ? null : extractSunoShortLink(post.content ?? "");
 ---
 
 <article data-post data-post-id={post.id} data-author-id={post.author_id} data-price={post.price ?? ""} class="tesla-card mb-4">
+  {post.author?.cover_url && (
+    <a href={authorHref} class="mb-2 block" aria-label={`${authorName} profilja`}>
+      <img src={post.author.cover_url} alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" />
+    </a>
+  )}
   <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
     <a href={authorHref} class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
       {post.author?.avatar_url ? (
-        <img src={post.author.avatar_url} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
+        <img src={post.author.avatar_url} alt="" class:list={["h-11 w-11 shrink-0 rounded-full border-2 border-purple-950 object-cover", { "-mt-9 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]": post.author?.cover_url }]} loading="lazy" />
       ) : (
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
+        <span class:list={["flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60", { "-mt-9 ml-2": post.author?.cover_url }]}>⚡</span>
       )}
       <span>
         {authorName}

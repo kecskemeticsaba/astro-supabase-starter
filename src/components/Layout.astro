@@ -35,14 +35,27 @@ const { title, hideHeader = false, pageClass = "" } = Astro.props;
       class="fixed inset-x-0 bottom-0 z-50 grid w-full grid-cols-5 items-end border-t border-purple-500/50 bg-[#1E1238]/95 py-2 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
       aria-label="Főmenü"
     >
-      <a href="/feed" class="px-1 py-2 text-center text-sm font-bold text-purple-300" data-i18n="feed">Hírfolyam</a>
-      <a href="/kereses" class="px-1 py-2 text-center text-sm font-bold text-purple-300" aria-label="Keresés">🔍</a>
+      <a href="/feed" class="flex min-w-0 w-full flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center font-bold text-purple-300">
+        <span class="text-xl leading-none" aria-hidden="true">🏠</span>
+        <span class="max-w-full truncate whitespace-nowrap text-[11px] leading-tight" data-i18n="feed">Hírfolyam</span>
+      </a>
+      <a href="/kereses" class="flex min-w-0 w-full flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center font-bold text-purple-300" aria-label="Keresés">
+        <span class="text-xl leading-none" aria-hidden="true">🔍</span>
+        <span class="max-w-full truncate whitespace-nowrap text-[11px] leading-tight" data-i18n="navSearch">Keresés</span>
+      </a>
       <a href="/videok" class="bottom-nav-videos justify-self-center" aria-label="Videók">
         <span class="text-2xl leading-none">🎬</span>
-        <span class="text-xs font-black leading-none" data-i18n="videosPlain">Videók</span>
+        <span class="whitespace-nowrap text-[11px] font-black leading-tight" data-i18n="videosPlain">Videók</span>
       </a>
-      <a href="/ertesitesek" class="relative px-1 py-2 text-center text-sm font-bold text-purple-300" aria-label="Értesítések">🔔<span class="notif-badge absolute right-2 top-1 hidden rounded-full bg-fuchsia-600 px-1.5 text-xs font-black text-white"></span></a>
-      <a href="/profile/edit" class="px-1 py-2 text-center text-sm font-bold text-purple-300" data-i18n="myProfile">Profilom</a>
+      <a href="/ertesitesek" class="relative flex min-w-0 w-full flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center font-bold text-purple-300" aria-label="Értesítések">
+        <span class="text-xl leading-none" aria-hidden="true">🔔</span>
+        <span class="max-w-full truncate whitespace-nowrap text-[11px] leading-tight" data-i18n="navAlerts">Értesítés</span>
+        <span class="notif-badge absolute right-2 top-0 hidden rounded-full bg-fuchsia-600 px-1.5 text-xs font-black text-white"></span>
+      </a>
+      <a href="/profile/edit" class="flex min-w-0 w-full flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center font-bold text-purple-300">
+        <span class="text-xl leading-none" aria-hidden="true">👤</span>
+        <span class="max-w-full truncate whitespace-nowrap text-[11px] leading-tight" data-i18n="myProfile">Profilom</span>
+      </a>
     </nav>
   </body>
 </html>

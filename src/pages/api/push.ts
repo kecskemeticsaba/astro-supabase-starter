@@ -13,7 +13,7 @@ const TEXTS: Record<string, { body: string; url: string }> = {
   post: { body: "új bejegyzést tett közzé 📝", url: "/feed" },
   group_post: { body: "új bejegyzést tett közzé egy csoportodban 👥", url: "/groups" },
   story: { body: "új történetet tett közzé ⭕", url: "/feed" },
-  battle: { body: "párbajt indított ⚔️", url: "/elo" },
+  battle: { body: "párbajra hívott ⚔️ Koppints, és csatlakozz!", url: "/elo" },
 };
 
 function base64url(input: string | Buffer): string {
@@ -136,7 +136,11 @@ export const POST: APIRoute = async ({ request }) => {
       row.token as string,
       "VYBE ⚡",
       `${actorName} ${text}`,
-      type === "message" && actor?.username ? `/uzenetek?user=${actor.username}` : url,
+      type === "message" && actor?.username
+        ? `/uzenetek?user=${actor.username}`
+        : type === "battle" && actor?.username
+          ? `/elo?host=${encodeURIComponent(actor.username)}&mode=join`
+          : url,
     ).catch(() => false);
     if (ok) sent += 1;
   }

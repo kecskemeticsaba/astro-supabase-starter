@@ -22,6 +22,18 @@ export const prerender = false;
 
   <p id="elo-msg" class="mb-4 hidden rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 text-purple-200"></p>
 
+  <section class="mb-6 rounded-2xl border-2 border-fuchsia-500/60 bg-purple-900/40 p-4 shadow-[0_0_24px_rgba(217,70,239,0.35)]">
+    <h2 class="mb-1 text-2xl font-black text-fuchsia-300">⚔️ Hívj meg egy tagot párbajra</h2>
+    <p class="mb-3 text-sm text-purple-300/70">
+      A kölcsönös követőid közül egy koppintással meghívhatsz valakit: elindul a párbaj,
+      és a meghívott értesítést kap a telefonjára.
+    </p>
+    <input id="battle-invite-search" type="search" placeholder="🔍 Keresés név alapján…" class="mb-3 w-full rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-purple-100 placeholder:text-purple-300/50" />
+    <div id="battle-invite-list" class="flex flex-col gap-3">
+      <p class="text-purple-300/70">Betöltés…</p>
+    </div>
+  </section>
+
   <section id="stage" class="mb-8 hidden">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <p id="stage-title" class="text-lg font-bold text-purple-200"></p>
@@ -92,7 +104,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
-  import { notifyFollowersLive, recordBattleResult } from "../utils/community-client";
+  import { initBattleInviteList, notifyBattleInvite, notifyFollowersLive, recordBattleResult } from "../utils/community-client";
   import { Capacitor } from "@capacitor/core";
   import { NativeBiometric } from "@capgo/capacitor-native-biometric";
 
@@ -1042,7 +1054,15 @@ export const prerender = false;
     document.getElementById(`video-${identity}`)?.remove();
   }
 
-  async function join(body: Record<string, unknown>, title: string) {
+  // Párbajmeghívó: a szoba indulása után csak a meghívott kap értesítést.
+  let pendingInvite: { id: string; name: string } | null = null;
+
+  async function join(
+    body: Record<string, unknown>,
+    title: string,
+    invite: { id: string; name: string } | null = null,
+  ) {
+    pendingInvite = invite;
     hideMsg();
     if (!LK) {
       showMsg("Az élő lejátszó nem töltődött be, frissítsd az oldalt.");
@@ -1241,6 +1261,16 @@ export const prerender = false;
     refreshGiftPanel();
     stageEl.scrollIntoView({ behavior: "smooth" });
 
+    // Meghívónál a szoba már él: most megy ki az értesítés + push a
+    // meghívottnak, hogy egy koppintással csatlakozhasson.
+    if (pendingInvite) {
+      const invite = pendingInvite;
+      pendingInvite = null;
+      void notifyBattleInvite(invite.id).then(() =>
+        showMsg(`⚔️ Meghívó elküldve ${invite.name} részére – várjuk, hogy csatlakozzon a párbajhoz.`),
+      );
+    }
+
     publishing = info.publish === true;
     document.getElementById("btn-camera")!.classList.toggle("hidden", !publishing);
     if (info.publish) {
@@ -1264,7 +1294,7 @@ export const prerender = false;
       } catch {}
       try {
         await room.localParticipant.setCameraEnabled(true);
-        void notifyFollowersLive(isBattle ? "battle" : "live");
+        if (!invite) void notifyFollowersLive(isBattle ? "battle" : "live");
         const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
         if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
       } catch {
@@ -1393,6 +1423,49 @@ export const prerender = false;
   window.setInterval(() => {
     if (!room) refreshList();
   }, 15000);
+
+  initBattleInviteList();
+
+  // Egy koppintásos párbajmeghívó (profilról, követőlistáról, fenti listából):
+  // /elo?inviteId=...&inviteName=... — a párbaj rögtön indul, a meghívott
+  // értesítést kap, amint a szoba él.
+  const inviteParams = new URLSearchParams(window.location.search);
+  const inviteId = inviteParams.get("inviteId") ?? "";
+  if (/^[0-9a-f-]{36}$/i.test(inviteId)) {
+    const inviteName = (inviteParams.get("inviteName") ?? "a meghívott").slice(0, 60);
+    void join({ publish: true, battle: true }, `⚔️ Párbaj – ${inviteName} ellen`, {
+      id: inviteId,
+      name: inviteName,
+    });
+  }
+
+  // Értesítésből érkezve: /elo?host=felhasznalonev&mode=join — megkeressük a
+  // házigazda élő párbajszobáját (pár másodpercig próbálkozunk, hátha még
+  // épp indul), és ellenfélként csatlakozunk.
+  const hostParam = inviteParams.get("host") ?? "";
+  if (/^[A-Za-z0-9_.-]+$/.test(hostParam) && inviteParams.get("mode") === "join") {
+    void (async () => {
+      showMsg(`⚔️ Csatlakozás ${hostParam} párbajához…`);
+      for (let attempt = 0; attempt < 20; attempt++) {
+        try {
+          const res = await fetch("/api/live-rooms");
+          const json = await res.json().catch(() => ({ rooms: [] }));
+          const found = (json.rooms ?? []).find(
+            (r: any) => r.kind === "parbaj" && r.host === hostParam,
+          );
+          if (found) {
+            hideMsg();
+            await join({ room: found.room, publish: true }, `⚔️ Párbaj – ${hostParam} ellen`);
+            return;
+          }
+        } catch {}
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
+      showMsg(
+        "A párbaj már véget ért, vagy a házigazda még nem indította el. Nézd meg a „Most élőben” listát lent, vagy hívd meg te őt párbajra fent.",
+      );
+    })();
+  }
 
   // Mélylink a hírfolyamból / más oldalak élő sávjáról:
   // /elo?room=parbaj-...&mode=watch|join — rögtön belépünk abba a szobába.

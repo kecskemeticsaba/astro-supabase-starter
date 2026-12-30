@@ -61,6 +61,15 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
           >
             Követés
           </button>
+          <button
+            id="battle-invite-btn"
+            type="button"
+            data-profile-id={profile.id}
+            data-name={profile.display_name || profile.username}
+            class="hidden rounded-full bg-fuchsia-600 px-5 py-2 font-bold text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500"
+          >
+            ⚔️ Meghívom párbajra
+          </button>
           <a href="/profile/edit" class="vybe-btn-ghost">Profil szerkesztése</a>
         </div>
       </div>
@@ -77,7 +86,7 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
 </Layout>
 
 <script>
-  import { initFollowButton, initLikeButtons, initComments } from "../../utils/community-client";
+  import { initFollowButton, initLikeButtons, initComments, isMutualFollower, startBattleInvite } from "../../utils/community-client";
   import { getSupabase as getClient } from "../../utils/database";
   initFollowButton();
   initLikeButtons();
@@ -102,6 +111,18 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
     if (follow) {
       btn.dataset.following = "true";
       btn.textContent = "Követed ✓";
+    }
+    // Egy koppintásos párbajmeghívó: csak kölcsönös követőknek jelenik meg.
+    const inviteBtn = document.getElementById("battle-invite-btn") as HTMLButtonElement | null;
+    if (inviteBtn && inviteBtn.dataset.profileId && inviteBtn.dataset.profileId !== data.user.id) {
+      if (await isMutualFollower(inviteBtn.dataset.profileId)) {
+        inviteBtn.classList.remove("hidden");
+        inviteBtn.addEventListener("click", () => {
+          inviteBtn.disabled = true;
+          inviteBtn.textContent = "⚔️ Indul a párbaj…";
+          void startBattleInvite(inviteBtn.dataset.profileId ?? "", inviteBtn.dataset.name ?? "");
+        });
+      }
     }
   })();
 </script>

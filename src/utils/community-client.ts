@@ -836,6 +836,7 @@ export function initMyFollowers(): void {
               ${mutual ? '<p class="text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
             </div>
             <button type="button" class="follow-back-btn ${mutual ? 'vybe-btn-ghost' : 'tesla-btn'} shrink-0" data-profile-id="${f.id}" data-following="${mutual ? 'true' : 'false'}">${mutual ? 'Követed ✓' : 'Visszakövetés'}</button>
+            ${mutual ? `<button type="button" class="battle-invite-btn shrink-0 rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white shadow-[0_0_14px_rgba(217,70,239,0.6)] hover:bg-fuchsia-500" data-profile-id="${f.id}" data-name="${escapeHtml(f.display_name || f.username)}">⚔️ Meghívom párbajra</button>` : ''}
             </div>
           </div>`
         })
@@ -849,6 +850,13 @@ export function initMyFollowers(): void {
               ? '<p class="text-purple-300/70">Nincs ilyen nevű követőd.</p>'
               : rows
       }
+      listEl?.querySelectorAll<HTMLButtonElement>('.battle-invite-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.disabled = true
+          btn.textContent = '⚔️ Indul a párbaj…'
+          void startBattleInvite(btn.dataset.profileId ?? '', btn.dataset.name ?? '')
+        })
+      })
       listEl?.querySelectorAll<HTMLButtonElement>('.follow-back-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const targetId = btn.dataset.profileId
@@ -1406,6 +1414,137 @@ export async function notifyFollowersLive(type: 'live' | 'battle' = 'live'): Pro
   await notifyMany(client, userId, await followerIds(client, userId), type)
 }
 
+/** Kölcsönös követők-e egymásnak a bejelentkezett felhasználó és a tag? */
+export async function isMutualFollower(targetId: string): Promise<boolean> {
+  const client = getSupabase()
+  if (!client) return false
+  const userId = await currentUserId(client)
+  if (!userId || userId === targetId) return false
+  const { data } = await client
+    .from('follows')
+    .select('follower_id, following_id')
+    .or(
+      `and(follower_id.eq.${userId},following_id.eq.${targetId}),` +
+        `and(follower_id.eq.${targetId},following_id.eq.${userId})`,
+    )
+  const rows = data ?? []
+  return (
+    rows.some((r) => r.follower_id === userId && r.following_id === targetId) &&
+    rows.some((r) => r.follower_id === targetId && r.following_id === userId)
+  )
+}
+
+/**
+ * Egy koppintás = párbajmeghívó. Az Élő oldalra visz, ahol a párbajszoba
+ * automatikusan elindul, és a meghívott értesítést + push-t kap
+ * (a meglévő 'battle' értesítéstípussal, migráció nélkül).
+ * Csak kölcsönös követők hívhatják meg egymást.
+ */
+export async function startBattleInvite(targetId: string, targetName: string): Promise<void> {
+  if (!(await isMutualFollower(targetId))) {
+    showMsg(
+      'msg',
+      'Párbajra csak kölcsönös követőt hívhatsz meg: kövessétek be egymást előbb (Közösség menü vagy a profilja).',
+    )
+    return
+  }
+  const params = new URLSearchParams({ inviteId: targetId, inviteName: targetName })
+  window.location.href = `/elo?${params.toString()}`
+}
+
+/** Párbajmeghívó értesítés + push egyetlen tagnak (a szoba indulása után). */
+export async function notifyBattleInvite(targetId: string): Promise<void> {
+  const client = getSupabase()
+  if (!client) return
+  const userId = await currentUserId(client)
+  if (!userId) return
+  await notify(client, userId, targetId, 'battle')
+}
+
+/**
+ * Élő oldal: meghívható tagok listája (kölcsönös követők), kereséssel.
+ * Minden tagnál egy „⚔️ Meghívom párbajra” gomb: egy koppintással indul
+ * a párbaj és kimegy a meghívó.
+ */
+export function initBattleInviteList(): void {
+  const box = el<HTMLElement>('battle-invite-list')
+  if (!box) return
+  void (async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) return
+    const userId = await currentUserId(client)
+    if (!userId) {
+      box.innerHTML =
+        '<p class="text-purple-300/70">Jelentkezz be a <a href="/auth" class="font-bold text-purple-300 underline">belépés oldalon</a>, hogy meghívhass valakit párbajra.</p>'
+      return
+    }
+    const [followersRes, followingRes] = await Promise.all([
+      client.from('follows').select('follower_id').eq('following_id', userId),
+      client.from('follows').select('following_id').eq('follower_id', userId),
+    ])
+    const followingIds = new Set((followingRes.data ?? []).map((r) => r.following_id))
+    const mutualIds = (followersRes.data ?? [])
+      .map((r) => r.follower_id)
+      .filter((id) => followingIds.has(id))
+    let members: MemberProfile[] = []
+    if (mutualIds.length > 0) {
+      const { data } = await client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, cover_url')
+        .in('id', mutualIds)
+      members = ((data ?? []) as MemberProfile[]).sort((a, b) =>
+        (a.display_name || a.username).localeCompare(b.display_name || b.username, 'hu'),
+      )
+    }
+    if (members.length === 0) {
+      box.innerHTML =
+        '<p class="text-purple-300/70">Még nincs kölcsönös követőd, akit meghívhatnál. Párbajozni csak kölcsönös követők tudnak: kövessetek be egymást a <a href="/kozosseg" class="font-bold text-fuchsia-300 underline">Közösség</a> menüben, utána itt egy koppintással meghívhatod.</p>'
+      return
+    }
+    const normalize = (t: string): string =>
+      t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    const render = (query: string): void => {
+      const q = normalize(query.trim())
+      const visible = members.filter(
+        (m) =>
+          !q ||
+          normalize(m.display_name || '').includes(q) ||
+          normalize(m.username).includes(q),
+      )
+      box.innerHTML =
+        visible.length === 0
+          ? '<p class="text-purple-300/70">Nincs ilyen nevű meghívható tag.</p>'
+          : visible
+              .map((m) => {
+                const name = m.display_name || m.username
+                const avatar = m.avatar_url
+                  ? `<img src="${escapeHtml(m.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-purple-950 object-cover" loading="lazy" />`
+                  : '<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>'
+                return `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-fuchsia-500/40 bg-purple-950/50 p-3">
+                  ${avatar}
+                  <div class="min-w-0 flex-1">
+                    <a href="/profile/${escapeHtml(m.username)}" class="font-bold text-purple-200 hover:underline">${escapeHtml(name)}</a>
+                    <span class="ml-2 text-sm text-purple-300/60">@${escapeHtml(m.username)}</span>
+                  </div>
+                  <button type="button" class="battle-invite-btn rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white shadow-[0_0_14px_rgba(217,70,239,0.6)] hover:bg-fuchsia-500" data-profile-id="${m.id}" data-name="${escapeHtml(name)}">⚔️ Meghívom párbajra</button>
+                </div>`
+              })
+              .join('')
+      box.querySelectorAll<HTMLButtonElement>('.battle-invite-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.disabled = true
+          btn.textContent = '⚔️ Indul a párbaj…'
+          void startBattleInvite(btn.dataset.profileId ?? '', btn.dataset.name ?? '')
+        })
+      })
+    }
+    render('')
+    el<HTMLInputElement>('battle-invite-search')?.addEventListener('input', (event) => {
+      render((event.target as HTMLInputElement).value)
+    })
+  })()
+}
+
 /**
  * Új bejegyzés: a követők értesítést kapnak; csoportbejegyzésnél a csoport
  * tagjai is (aki mindkettő, csak egyet kap).
@@ -1500,11 +1639,13 @@ export function initNotifications(): void {
                   : type === 'story'
                     ? 'új történetet tett közzé ⭕'
                     : type === 'battle'
-                      ? 'párbajt indított ⚔️'
+                      ? 'párbajra hívott ⚔️ Koppints, és csatlakozz!'
                       : 'élő adást indított 📡'
     const linkFor = (type: string, username: string): string =>
-      type === 'live' || type === 'battle'
-        ? '/elo'
+      type === 'battle'
+        ? `/elo?host=${encodeURIComponent(username)}&mode=join`
+        : type === 'live'
+          ? '/elo'
         : type === 'message'
           ? `/uzenetek?user=${username}`
           : type === 'like' || type === 'comment' || type === 'post' || type === 'story'

@@ -41,19 +41,46 @@ export const prerender = false;
     </div>
 
     <div id="battle-bar" class="mb-3 hidden rounded-xl border border-fuchsia-500/50 bg-purple-950/70 p-3">
-      <div class="flex items-center justify-between gap-2 text-center">
-        <div class="flex-1">
-          <p id="score-name-a" class="font-bold text-purple-200">–</p>
-          <p id="score-a" class="text-3xl font-black text-fuchsia-300">0</p>
+      <!-- TikTok-szerű párbajcsík: a két fél pontjai arányában oszlik meg,
+           bal oldal lila, jobb oldal rózsaszín, középen VS jelzés. -->
+      <div class="mb-2 flex items-end justify-between gap-2">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <span class="relative shrink-0">
+            <img id="score-avatar-a" alt="" class="hidden h-11 w-11 rounded-full border-2 border-violet-400 object-cover" />
+            <span id="score-avatar-a-fallback" class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-violet-400 bg-purple-800 text-lg">⚡</span>
+            <span id="score-crown-a" class="absolute -top-3 left-1/2 hidden -translate-x-1/2 text-base">👑</span>
+          </span>
+          <span class="min-w-0">
+            <span id="score-name-a" class="block truncate text-sm font-bold text-purple-200">–</span>
+            <span id="score-a" class="block text-2xl font-black leading-none text-violet-300">0</span>
+          </span>
         </div>
-        <div>
-          <p class="text-sm text-purple-300/70">⏱</p>
-          <p id="battle-timer" class="text-2xl font-black text-purple-100">3:00</p>
+        <div class="shrink-0 text-center">
+          <p class="text-xs text-purple-300/70">⏱</p>
+          <p id="battle-timer" class="text-xl font-black leading-none text-purple-100">3:00</p>
         </div>
-        <div class="flex-1">
-          <p id="score-name-b" class="font-bold text-purple-200">–</p>
-          <p id="score-b" class="text-3xl font-black text-fuchsia-300">0</p>
+        <div class="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
+          <span class="min-w-0">
+            <span id="score-name-b" class="block truncate text-sm font-bold text-purple-200">–</span>
+            <span id="score-b" class="block text-2xl font-black leading-none text-rose-300">0</span>
+          </span>
+          <span class="relative shrink-0">
+            <img id="score-avatar-b" alt="" class="hidden h-11 w-11 rounded-full border-2 border-rose-400 object-cover" />
+            <span id="score-avatar-b-fallback" class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-rose-400 bg-purple-800 text-lg">⚔️</span>
+            <span id="score-crown-b" class="absolute -top-3 left-1/2 hidden -translate-x-1/2 text-base">👑</span>
+          </span>
         </div>
+      </div>
+      <div class="relative">
+        <div class="flex h-6 w-full overflow-hidden rounded-full border border-white/20 bg-purple-900/80 shadow-[inset_0_2px_6px_rgba(0,0,0,0.55)]">
+          <div id="battle-fill-a" class="vybe-battle-fill relative h-full bg-gradient-to-r from-violet-600 via-purple-500 to-fuchsia-400" style="width:50%">
+            <span class="vybe-battle-shine"></span>
+          </div>
+          <div id="battle-fill-b" class="vybe-battle-fill relative h-full flex-1 bg-gradient-to-r from-rose-400 via-pink-500 to-red-500">
+            <span class="vybe-battle-shine"></span>
+          </div>
+        </div>
+        <span class="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/80 bg-purple-950 text-xs font-black italic text-white shadow-[0_0_14px_rgba(217,70,239,0.9)]">VS</span>
       </div>
       <p id="battle-result" class="mt-2 hidden text-center text-lg font-black text-yellow-300"></p>
       <div class="mt-3 flex flex-wrap justify-center gap-2">
@@ -100,6 +127,58 @@ export const prerender = false;
     <p class="text-purple-300/70">Betöltés…</p>
   </div>
 </Layout>
+
+<style is:global>
+  /* TikTok-szerű párbajcsík animációi */
+  .vybe-battle-fill {
+    transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .vybe-battle-shine {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background:
+      repeating-linear-gradient(
+        -55deg,
+        rgba(255, 255, 255, 0.16) 0 10px,
+        rgba(255, 255, 255, 0) 10px 22px
+      );
+    animation: vybe-battle-stripes 1.1s linear infinite;
+  }
+  .vybe-battle-shine::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 45%;
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0),
+      rgba(255, 255, 255, 0.45),
+      rgba(255, 255, 255, 0)
+    );
+    animation: vybe-battle-sweep 1.8s ease-in-out infinite;
+  }
+  @keyframes vybe-battle-stripes {
+    from { background-position: 0 0; }
+    to { background-position: 31px 0; }
+  }
+  @keyframes vybe-battle-sweep {
+    0% { left: -50%; }
+    60%, 100% { left: 110%; }
+  }
+  .vybe-score-pop {
+    animation: vybe-score-pop 0.45s ease;
+  }
+  @keyframes vybe-score-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.45); }
+    100% { transform: scale(1); }
+  }
+  .vybe-leader-glow {
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.9), 0 0 16px rgba(250, 204, 21, 0.75);
+  }
+</style>
 
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
@@ -157,6 +236,11 @@ export const prerender = false;
   let publishing = false;
   const scores = new Map<string, number>();
   const publisherNames = new Map<string, string>();
+  // Párbajcsík profilképei: felhasználónév (LiveKit identity) -> avatar URL.
+  // Az üres string azt jelenti: már lekérdeztük, nincs profilkép.
+  const publisherAvatars = new Map<string, string>();
+  let shownScoreA = 0;
+  let shownScoreB = 0;
   let timerInterval: number | undefined;
 
   // Különleges ajándék-katalógus. A pontok játékpontok: nem pénz és nem token,
@@ -768,15 +852,87 @@ export const prerender = false;
     }
   }
 
+  // A párbajcsík profilképeit a profiles táblából töltjük be
+  // felhasználónév alapján (a LiveKit identity a felhasználónév).
+  function loadBattleAvatars(ids: string[]) {
+    const missing = ids.filter((id) => id && !publisherAvatars.has(id));
+    if (missing.length === 0) return;
+    for (const id of missing) publisherAvatars.set(id, "");
+    if (missing.includes(myIdentity) && myAvatar) publisherAvatars.set(myIdentity, myAvatar);
+    const supabase = getSupabase();
+    if (!supabase) return;
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from("profiles")
+          .select("username,avatar_url")
+          .in("username", missing);
+        let changed = false;
+        for (const row of data ?? []) {
+          if (row.username && row.avatar_url) {
+            publisherAvatars.set(row.username, row.avatar_url);
+            changed = true;
+          }
+        }
+        if (changed && isBattle) refreshBattleBar();
+      } catch {
+        // Profilkép nélkül is működik a csík, csak ikon látszik.
+      }
+    })();
+  }
+
+  function setBattleSide(
+    side: "a" | "b",
+    id: string | undefined,
+    name: string,
+    score: number,
+    prevScore: number,
+    isLeader: boolean,
+  ) {
+    document.getElementById(`score-name-${side}`)!.textContent = name;
+    const scoreEl = document.getElementById(`score-${side}`)!;
+    scoreEl.textContent = String(score);
+    if (score > prevScore) {
+      scoreEl.classList.remove("vybe-score-pop");
+      void (scoreEl as HTMLElement).offsetWidth;
+      scoreEl.classList.add("vybe-score-pop");
+    }
+    const avatar = id ? publisherAvatars.get(id) ?? "" : "";
+    const imgEl = document.getElementById(`score-avatar-${side}`) as HTMLImageElement;
+    const fallbackEl = document.getElementById(`score-avatar-${side}-fallback`)!;
+    if (avatar) {
+      if (imgEl.src !== avatar) imgEl.src = avatar;
+      imgEl.classList.remove("hidden");
+      fallbackEl.classList.add("hidden");
+      fallbackEl.classList.remove("flex");
+    } else {
+      imgEl.classList.add("hidden");
+      fallbackEl.classList.remove("hidden");
+      fallbackEl.classList.add("flex");
+    }
+    imgEl.classList.toggle("vybe-leader-glow", isLeader);
+    fallbackEl.classList.toggle("vybe-leader-glow", isLeader);
+    document.getElementById(`score-crown-${side}`)!.classList.toggle("hidden", !isLeader);
+  }
+
   function refreshBattleBar() {
     syncPublishersFromRoom();
     if (!isBattle) return;
     const ids = [...publisherNames.keys()];
     const [a, b] = ids;
-    document.getElementById("score-name-a")!.textContent = a ? publisherNames.get(a)! : "Várakozás…";
-    document.getElementById("score-name-b")!.textContent = b ? publisherNames.get(b)! : "Várakozás ellenfélre…";
-    document.getElementById("score-a")!.textContent = String(a ? scores.get(a) ?? 0 : 0);
-    document.getElementById("score-b")!.textContent = String(b ? scores.get(b) ?? 0 : 0);
+    loadBattleAvatars(ids);
+    const sa = a ? scores.get(a) ?? 0 : 0;
+    const sb = b ? scores.get(b) ?? 0 : 0;
+    setBattleSide("a", a, a ? publisherNames.get(a)! : "Várakozás…", sa, shownScoreA, sa > sb);
+    setBattleSide("b", b, b ? publisherNames.get(b)! : "Várakozás ellenfélre…", sb, shownScoreB, sb > sa);
+    shownScoreA = sa;
+    shownScoreB = sb;
+    // TikTok-szerű csík: a bal (lila) oldal szélessége a pontok aránya.
+    // 0–0-nál fele-fele; egyébként a vesztő oldalnak is marad egy kis sáv,
+    // hogy a profilképe/oldala ne tűnjön el teljesen.
+    const total = sa + sb;
+    const pctA = total === 0 ? 50 : Math.min(94, Math.max(6, (sa / total) * 100));
+    document.getElementById("battle-fill-a")!.style.width = `${pctA}%`;
     refreshGiftPanel();
   }
 
@@ -1088,6 +1244,8 @@ export const prerender = false;
     isHost = info.publish && (body.battle === true || !body.room);
     publishing = info.publish === true;
     scores.clear();
+    shownScoreA = 0;
+    shownScoreB = 0;
     gifters.clear();
     trolls.clear();
     giftTargetId = "";

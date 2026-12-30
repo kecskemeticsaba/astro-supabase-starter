@@ -13,6 +13,8 @@ const configured = isSupabaseConfigured();
 const posts = await fetchPostsByMediaTypeOrLink("video", ["tiktok.com"]);
 const uploaded = posts.filter((p) => p.media_type === "video" && p.media_url);
 const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
+const contentPartsOf = (content: string) => content.split(/(#[\p{L}\p{N}_]{1,40})/gu);
+const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
 ---
 
 <Layout title="Videók | VYBE">
@@ -48,7 +50,7 @@ const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
               @{post.author?.username ?? "tag"}
             </a>
             {post.content && post.content !== "🎬 Videó" && (
-              <p class="mt-1 break-words text-sm text-white/90">{post.content}</p>
+              <p class="post-content mt-1 break-words text-sm text-white/90">{contentPartsOf(post.content).map((part) => isHashtag(part) ? <a href={`/hashtag/${encodeURIComponent(part.slice(1).toLowerCase())}`} class="font-bold text-fuchsia-300 hover:underline">{part}</a> : part)}</p>
             )}
           </div>
           <div class="absolute bottom-20 right-3 flex flex-col items-center gap-3">
@@ -62,6 +64,25 @@ const shared = posts.filter((p) => !(p.media_type === "video" && p.media_url));
             >
               ❤️
               <span class="like-count text-xs font-bold text-white">{post.likes_count ?? 0}</span>
+            </button>
+            <button
+              type="button"
+              class="save-btn flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              data-post-id={post.id}
+              data-saved="false"
+              aria-label="Videó mentése"
+            >
+              🔖
+              <span class="save-label text-[10px] font-bold text-white">Mentés</span>
+            </button>
+            <button
+              type="button"
+              class="share-btn flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              data-post-id={post.id}
+              aria-label="Videó megosztása"
+            >
+              🔗
+              <span class="text-[10px] font-bold text-white">Megosztás</span>
             </button>
             <button
               type="button"

@@ -118,6 +118,18 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c))
 }
 
+/** Bejegyzésszöveg HTML-ben, kattintható #hashtagekkel. */
+export function linkifyHashtags(text: string): string {
+  return text
+    .split(/(#[\p{L}\p{N}_]{1,40})/gu)
+    .map((part) =>
+      /^#[\p{L}\p{N}_]{1,40}$/u.test(part)
+        ? `<a href="/hashtag/${encodeURIComponent(part.slice(1).toLowerCase())}" class="font-bold text-fuchsia-300 hover:underline">${escapeHtml(part)}</a>`
+        : escapeHtml(part),
+    )
+    .join('')
+}
+
 /** Auth page: ha már be van jelentkezve a felhasználó, egyből a hírfolyamra küldjük. */
 export async function redirectIfSignedIn(): Promise<void> {
   if (!isSupabaseConfigured()) return
@@ -351,6 +363,182 @@ export function initLikeButtons(): void {
       btn.classList.toggle('text-red-400', btn.dataset.liked === 'true')
     })
   })
+}
+
+
+/** Mentett bejegyzések: post_saves tábla (migráció:
+ *  20251230235900_post_saves.sql). Amíg a migráció nem futott le,
+ *  a mentések a telefon/böngésző helyi tárában maradnak, így a gomb
+ *  azonnal működik; migráció után fiókhoz kötve, minden eszközön látszik. */
+const SAVED_LOCAL_KEY = 'vybe-saved-posts'
+
+function localSavedIds(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVED_LOCAL_KEY) ?? '[]') as unknown
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function setLocalSavedIds(ids: string[]): void {
+  try {
+    localStorage.setItem(SAVED_LOCAL_KEY, JSON.stringify([...new Set(ids)]))
+  } catch {
+    // Helyi tár nélkül a fiókos mentés még működhet.
+  }
+}
+
+async function loadSavedIds(client: SupabaseClient | null): Promise<Set<string>> {
+  const ids = new Set(localSavedIds())
+  if (!client) return ids
+  const userId = await currentUserId(client)
+  if (!userId) return ids
+  const { data, error } = await client.from('post_saves').select('post_id').eq('user_id', userId)
+  if (!error) for (const row of data ?? []) ids.add(row.post_id)
+  return ids
+}
+
+function markSaveButtons(saved: Set<string>): void {
+  document.querySelectorAll<HTMLButtonElement>('.save-btn').forEach((btn) => {
+    const isSaved = Boolean(btn.dataset.postId && saved.has(btn.dataset.postId))
+    if (btn.dataset.saved === (isSaved ? 'true' : 'false')) return
+    btn.dataset.saved = isSaved ? 'true' : 'false'
+    btn.classList.toggle('text-amber-300', isSaved)
+    const label = btn.querySelector('.save-label')
+    if (label) label.textContent = isSaved ? 'Mentve' : 'Mentés'
+    btn.title = isSaved ? 'Mentve – koppints a mentés törléséhez' : 'Mentés a Mentett listára'
+  })
+}
+
+let postExtrasInitialized = false
+
+/** Mentés (🔖) és megosztás (🔗) gomb minden bejegyzésen/videón.
+ *  Eseménydelegálás, így a kereső és a Mentett oldal kliensoldalon
+ *  renderelt kártyáin is működik. */
+export function initPostExtras(): void {
+  if (postExtrasInitialized) return
+  postExtrasInitialized = true
+  const client = getSupabase()
+  let saved = new Set<string>(localSavedIds())
+  markSaveButtons(saved)
+  void loadSavedIds(client).then((ids) => {
+    saved = ids
+    markSaveButtons(saved)
+  })
+  // Új kártyák (kereső, Mentett oldal) jelölése is frissüljön.
+  let scanQueued = false
+  const observer = new MutationObserver(() => {
+    if (scanQueued) return
+    scanQueued = true
+    window.setTimeout(() => {
+      scanQueued = false
+      markSaveButtons(saved)
+    }, 150)
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+
+  document.addEventListener('click', async (event) => {
+    const target = event.target as HTMLElement
+    const saveBtn = target.closest<HTMLButtonElement>('.save-btn')
+    const shareBtn = target.closest<HTMLButtonElement>('.share-btn')
+    const postId = saveBtn?.dataset.postId ?? shareBtn?.dataset.postId
+    if (!postId) return
+    const msgId = document.getElementById('like-msg') ? 'like-msg' : 'msg'
+    if (shareBtn) {
+      const url = `${window.location.origin}/bejegyzes/${postId}`
+      const card = shareBtn.closest<HTMLElement>('article[data-post], section')
+      const text = card?.querySelector('.post-content')?.textContent?.trim().slice(0, 200) ?? 'Nézd meg ezt a VYBE bejegyzést!'
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'VYBE bejegyzés', text, url })
+          return
+        }
+        throw new Error('no-web-share')
+      } catch (e) {
+        // A felhasználó megszakította a megosztást: nem hiba.
+        if (e instanceof Error && e.name === 'AbortError') return
+        try {
+          await navigator.clipboard.writeText(url)
+          showMsg(msgId, '🔗 A bejegyzés linkje másolva – illeszd be, ahova küldeni szeretnéd!', true)
+        } catch {
+          window.prompt('Másold ki a bejegyzés linkjét:', url)
+        }
+      }
+      return
+    }
+    if (!saveBtn) return
+    const wasSaved = saved.has(postId)
+    // Azonnali visszajelzés, utána mentünk fiókba (vagy helyi tárba).
+    if (wasSaved) saved.delete(postId)
+    else saved.add(postId)
+    markSaveButtons(saved)
+    let storedInAccount = false
+    if (client) {
+      const userId = await currentUserId(client)
+      if (userId) {
+        const { error } = wasSaved
+          ? await client.from('post_saves').delete().eq('post_id', postId).eq('user_id', userId)
+          : await client.from('post_saves').insert({ post_id: postId, user_id: userId })
+        storedInAccount = !error
+      }
+    }
+    // Helyi tartalék: kijelentkezve vagy a migráció lefutása előtt is megmarad.
+    const local = new Set(localSavedIds())
+    if (wasSaved) local.delete(postId)
+    else if (!storedInAccount) local.add(postId)
+    setLocalSavedIds([...local])
+    showMsg(
+      msgId,
+      wasSaved
+        ? '🔖 Mentés törölve.'
+        : storedInAccount
+          ? '🔖 Mentve! A profilodnál, a „Mentett” listában találod.'
+          : '🔖 Mentve erre az eszközre! A „Mentett” listában találod.',
+      true,
+    )
+    document.dispatchEvent(new CustomEvent('vybe-saved-changed'))
+  })
+}
+
+/** Mentett oldal (/mentett): a mentett bejegyzések listája. */
+export function initSavedPosts(): void {
+  const listEl = el<HTMLElement>('saved-list')
+  if (!listEl) return
+  const client = getSupabase()
+  const render = async (): Promise<void> => {
+    const ids = [...(await loadSavedIds(client))]
+    if (ids.length === 0) {
+      listEl.innerHTML =
+        '<p class="text-purple-300/70">Még nincs mentett bejegyzésed. A hírfolyamban vagy a videóknál koppints a 🔖 Mentés gombra, és itt gyűlik össze.</p>'
+      return
+    }
+    if (!client) {
+      listEl.innerHTML = '<p class="text-purple-300/70">A mentett bejegyzések betöltéséhez a Supabase beállítása szükséges.</p>'
+      return
+    }
+    const { data, error } = await client
+      .from('posts')
+      .select(SEARCH_POST_SELECT)
+      .in('id', ids.slice(0, 100))
+    if (error) {
+      listEl.innerHTML = `<p class="text-purple-300/70">A mentett bejegyzések most nem tölthetők be: ${escapeHtml(error.message)}</p>`
+      return
+    }
+    const posts = (data ?? []) as unknown as SearchPost[]
+    // A mentés sorrendje: legutóbb mentett elöl (a helyi lista sorrendje,
+    // fiókos mentésnél a lekérdezés sorrendje marad a többinél).
+    const order = new Map(ids.map((id, i) => [id, i]))
+    posts.sort((a, b) => (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0))
+    listEl.innerHTML = posts.length
+      ? posts.map(searchPostCardHtml).join('')
+      : '<p class="text-purple-300/70">A mentett bejegyzések már nem érhetők el (lehet, hogy törölték őket).</p>'
+    initLikeButtons()
+    initComments()
+    markSaveButtons(new Set(ids))
+  }
+  void render()
+  document.addEventListener('vybe-saved-changed', () => void render())
 }
 
 /** Follow / unfollow button on a profile. data-profile-id = the profile to follow. */
@@ -599,6 +787,8 @@ export function initAccountDeletion(): void {
       deleteBtn.dataset.armed = ''
       deleteBtn.textContent = 'Fiókom és minden adatom törlése'
     }
+    await client.from('post_saves').delete().eq('user_id', userId)
+    try { localStorage.removeItem(SAVED_LOCAL_KEY) } catch { /* helyi mentések nélkül is törölhető */ }
     const e1 = (await client.from('post_likes').delete().eq('user_id', userId)).error
     if (e1) return fail('lájkok', e1.message)
     const e2 = (await client.from('follows').delete().eq('follower_id', userId)).error
@@ -2282,11 +2472,13 @@ function searchPostCardHtml(post: SearchPost): string {
     </header>
     ${post.group ? `<p class="mb-2 text-sm">Csoport: <a href="/groups/${escapeHtml(post.group.slug)}" class="text-purple-300 hover:underline">${escapeHtml(post.group.name)}</a></p>` : ''}
     ${post.price != null ? `<p class="post-price mb-2 inline-block rounded-full bg-fuchsia-600 px-3 py-1 font-black text-white">💰 ${post.price.toLocaleString('hu-HU')} Ft</p>` : ''}
-    <p class="post-content whitespace-pre-wrap break-words">${escapeHtml(content)}</p>
+    <p class="post-content whitespace-pre-wrap break-words">${linkifyHashtags(content)}</p>
     ${media}${embed}
     <footer class="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" class="like-btn rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-red-400" data-post-id="${post.id}" data-liked="false">♥ <span class="like-count">${post.likes_count}</span> kedvelés</button>
       <button type="button" class="comment-toggle rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400" data-post-id="${post.id}" data-author-id="${post.author_id}">💬 <span class="comment-count">0</span> komment</button>
+      <button type="button" class="save-btn rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-amber-400" data-post-id="${post.id}" data-saved="false" aria-label="Bejegyzés mentése">🔖 <span class="save-label">Mentés</span></button>
+      <button type="button" class="share-btn rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400" data-post-id="${post.id}" aria-label="Bejegyzés megosztása">🔗 Megosztás</button>
       <a href="/bejelentes?post=${post.id}" class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm text-purple-300/80 hover:border-red-400">Jelentés</a>
     </footer>
     <section class="comment-box mt-3 hidden border-t border-purple-500/30 pt-3" data-post-id="${post.id}">

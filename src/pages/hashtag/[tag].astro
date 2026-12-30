@@ -1,0 +1,50 @@
+---
+import Layout from "../../components/Layout.astro";
+import EnvNotice from "../../components/EnvNotice.astro";
+import PostCard from "../../components/PostCard.astro";
+import LikeInit from "../../components/LikeInit.astro";
+import { fetchPostsByHashtag, fetchTrendingHashtags } from "../../utils/community";
+
+export const prerender = false;
+
+const rawTag = Astro.params.tag ?? "";
+const tag = decodeURIComponent(rawTag).replace(/^#/, "").toLowerCase();
+const posts = tag ? await fetchPostsByHashtag(tag) : [];
+const trending = await fetchTrendingHashtags();
+---
+
+<Layout title={`#${tag} | VYBE`}>
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">#{tag}</h1>
+  <p class="mb-4 text-purple-300/70">
+    {posts.length > 0
+      ? `${posts.length} bejegyzés ezzel a hashtaggal, a legújabb elöl.`
+      : "Még nincs bejegyzés ezzel a hashtaggal. Írd be egy bejegyzésedbe, és te leszel az első!"}
+  </p>
+
+  {trending.length > 0 && (
+    <div class="mb-6 flex flex-wrap gap-2">
+      <span class="py-1 text-sm font-bold text-purple-300/70">🔥 Népszerű:</span>
+      {trending.map(({ tag: t, count }) => (
+        <a
+          href={`/hashtag/${encodeURIComponent(t)}`}
+          class:list={[
+            "rounded-full border px-3 py-1 text-sm font-bold",
+            t === tag
+              ? "border-fuchsia-400 bg-fuchsia-600 text-white"
+              : "border-purple-500/60 bg-purple-950/60 text-fuchsia-300 hover:border-fuchsia-400",
+          ]}
+        >
+          #{t} <span class="font-normal opacity-70">({count})</span>
+        </a>
+      ))}
+    </div>
+  )}
+
+  <div id="hashtag-list">
+    {posts.map((post) => <PostCard post={post} />)}
+  </div>
+
+  <LikeInit />
+</Layout>

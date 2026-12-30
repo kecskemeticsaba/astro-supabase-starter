@@ -25,6 +25,7 @@ import CategoryChips from "./CategoryChips.astro";
     <a href="/groups" class="chip-nav" data-i18n="groups">Csoportok</a>
     <a href="/bajnoksag" class="chip-nav" data-i18n="championship">🏆 Bajnokság</a>
     <a href="/uzenetek" class="chip-nav" data-i18n="messages">✉️ Üzenetek</a>
+    <a href="/mentett" class="chip-nav">🔖 Mentett</a>
     <a href="/ertesitesek" class="chip-nav relative" data-i18n="notifications">🔔 Értesítések<span class="notif-badge absolute -right-2 -top-2 hidden rounded-full bg-fuchsia-600 px-1.5 text-xs font-black text-white"></span></a>
     <span id="header-auth">
       <a href="/auth" class="chip-nav" data-i18n="signIn">Belépés</a>
@@ -33,12 +34,13 @@ import CategoryChips from "./CategoryChips.astro";
 </header>
 
 <script>
-  import { initHeaderAuth, initNotificationBadge, initPushNotifications, initLightbox, initPostActions } from "../utils/community-client";
+  import { initHeaderAuth, initNotificationBadge, initPushNotifications, initLightbox, initPostActions, initPostExtras } from "../utils/community-client";
   import { initLanguage } from "../utils/i18n";
   initLanguage();
   // A képnagyító fusson először, hogy semmilyen más init hibája ne akadályozza.
   try { initLightbox(); } catch { /* a nagyító nélkül is működik az oldal */ }
   try { initPostActions(); } catch { /* szerkesztés/törlés nélkül is működik az oldal */ }
+  try { initPostExtras(); } catch { /* mentés/megosztás nélkül is működik az oldal */ }
   initHeaderAuth();
   initNotificationBadge();
   initPushNotifications();

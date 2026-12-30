@@ -3,13 +3,14 @@ import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import PostCard from "../components/PostCard.astro";
 import LikeInit from "../components/LikeInit.astro";
-import { fetchTrendingPosts } from "../utils/community";
+import { fetchTrendingPosts, fetchTrendingHashtags } from "../utils/community";
 import { isSupabaseConfigured } from "../utils/database";
 
 export const prerender = false;
 
 const configured = isSupabaseConfigured();
 const posts = await fetchTrendingPosts();
+const trendingTags = await fetchTrendingHashtags();
 ---
 
 <Layout title="Trendek | VYBE">
@@ -19,6 +20,17 @@ const posts = await fetchTrendingPosts();
   <p class="mb-6 text-purple-300/70">
     A közösség legkedveltebb bejegyzései, a legtöbb kedvelést kapott elöl.
   </p>
+
+  {trendingTags.length > 0 && (
+    <div class="mb-6 flex flex-wrap gap-2">
+      <span class="py-1 text-sm font-bold text-purple-300/70">🔥 Hashtagek:</span>
+      {trendingTags.map(({ tag, count }) => (
+        <a href={`/hashtag/${encodeURIComponent(tag)}`} class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm font-bold text-fuchsia-300 hover:border-fuchsia-400">
+          #{tag} <span class="font-normal opacity-70">({count})</span>
+        </a>
+      ))}
+    </div>
+  )}
 
   <div id="trend-list">
     {configured && posts.length === 0 && (

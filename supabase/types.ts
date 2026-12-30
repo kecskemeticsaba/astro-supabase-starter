@@ -328,6 +328,12 @@ export type Database = {
         Update: { post_id?: string; user_id?: string; created_at?: string };
         Relationships: [];
       };
+      post_saves: {
+        Row: { post_id: string; user_id: string; created_at: string };
+        Insert: { post_id: string; user_id: string; created_at?: string };
+        Update: { post_id?: string; user_id?: string; created_at?: string };
+        Relationships: [];
+      };
       follows: {
         Row: { follower_id: string; following_id: string; created_at: string };
         Insert: { follower_id: string; following_id: string; created_at?: string };

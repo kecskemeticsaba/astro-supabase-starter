@@ -272,3 +272,72 @@ export async function fetchPointsLeaderboard(): Promise<MemberPoints[]> {
     })
     .sort((a, b) => b.points - a.points)
 }
+
+/** Hashtagek a bejegyzés szövegéből (#zene, #vybe2026 …), kisbetűsen, egyedileg. */
+export function extractHashtags(content: string | null | undefined): string[] {
+  if (!content) return []
+  const tags = new Set<string>()
+  for (const match of content.matchAll(/#([\p{L}\p{N}_]{1,40})/gu)) {
+    tags.add(match[1].toLowerCase())
+  }
+  return [...tags]
+}
+
+/** Egy bejegyzés azonosító alapján (megosztott link oldala: /bejegyzes/[id]). */
+export async function fetchPostById(postId: string): Promise<PostWithAuthor | null> {
+  const supabase = getSupabase()
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('posts')
+    .select(POST_SELECT)
+    .eq('id', postId)
+    .maybeSingle()
+  if (error || !data) return null
+  return data as unknown as PostWithAuthor
+}
+
+/** Egy hashtaggal jelölt bejegyzések, legújabb elöl. */
+export async function fetchPostsByHashtag(tag: string, limit = 50): Promise<PostWithAuthor[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const clean = tag.replace(/^#/, '').toLowerCase()
+  if (!clean) return []
+  const { data, error } = await supabase
+    .from('posts')
+    .select(POST_SELECT)
+    .ilike('content', `%#${clean}%`)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) {
+    console.error('Hashtag-bejegyzések betöltése nem sikerült:', error)
+    return []
+  }
+  // Az ilike részszót is találna (#zene a #zene2026-ban), ezért pontosan szűrünk.
+  return hideVybeMusic((data ?? []) as unknown as PostWithAuthor[])
+    .filter((post) => extractHashtags(post.content).includes(clean))
+    .slice(0, limit)
+}
+
+/** Népszerű hashtagek a legutóbbi bejegyzésekből, darabszámmal. */
+export async function fetchTrendingHashtags(
+  limit = 12,
+): Promise<{ tag: string; count: number }[]> {
+  const supabase = getSupabase()
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('posts')
+    .select('content')
+    .order('created_at', { ascending: false })
+    .limit(300)
+  if (error) return []
+  const counts = new Map<string, number>()
+  for (const row of data ?? []) {
+    for (const tag of extractHashtags(row.content)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+    .slice(0, limit)
+}

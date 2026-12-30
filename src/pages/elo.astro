@@ -82,7 +82,19 @@ export const prerender = false;
         </div>
         <span class="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/80 bg-purple-950 text-xs font-black italic text-white shadow-[0_0_14px_rgba(217,70,239,0.9)]">VS</span>
       </div>
+      <div id="speed-banner" class="vybe-speed-pulse mt-2 hidden rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-4 py-1.5 text-center text-base font-black text-white shadow-[0_0_22px_rgba(249,115,22,0.9)]"></div>
       <p id="battle-result" class="mt-2 hidden text-center text-lg font-black text-yellow-300"></p>
+      <p id="battle-mvp" class="mt-1 hidden text-center text-base font-black text-amber-300"></p>
+      <div id="rematch-row" class="mt-3 hidden flex-wrap justify-center gap-2">
+        <button id="btn-rematch" type="button" class="rounded-full bg-gradient-to-r from-fuchsia-600 to-rose-500 px-6 py-2.5 font-black text-white shadow-[0_0_20px_rgba(217,70,239,0.85)] transition hover:scale-105 active:scale-95 disabled:opacity-60">🔄 Visszavágó</button>
+      </div>
+      <div id="rematch-prompt" class="mt-3 hidden rounded-2xl border-2 border-fuchsia-400/70 bg-fuchsia-950/70 p-3 text-center">
+        <p id="rematch-prompt-text" class="mb-2 font-black text-fuchsia-100"></p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button id="btn-rematch-accept" type="button" class="rounded-full bg-gradient-to-r from-fuchsia-600 to-rose-500 px-5 py-2 font-black text-white shadow-[0_0_16px_rgba(217,70,239,0.8)] transition hover:scale-105 active:scale-95">⚔️ Elfogadom</button>
+          <button id="btn-rematch-decline" type="button" class="rounded-full border border-purple-400/70 px-5 py-2 font-bold text-purple-200 hover:bg-purple-600/30">Most nem</button>
+        </div>
+      </div>
       <div class="mt-3 flex flex-wrap justify-center gap-2">
         <button id="btn-timer" class="hidden rounded-full border border-fuchsia-400/70 px-4 py-1 text-sm font-bold text-fuchsia-200 hover:bg-fuchsia-600/30">⏱ Párbaj indítása (3 perc)</button>
       </div>
@@ -90,6 +102,8 @@ export const prerender = false;
 
     <div class="relative">
       <div id="videos" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+      <!-- Felrepülő szívek like-koppintáskor -->
+      <div id="hearts-layer" class="pointer-events-none absolute inset-0 z-20 overflow-hidden"></div>
       <!-- TikTok-szerű kommentfolyam: áttetsző buborékok a videók fölött,
            legújabb alul, automatikusan görget, felül elhalványul. -->
       <div id="chat-messages" class="vybe-chat-stream pointer-events-none absolute bottom-2 left-2 right-2 z-10 flex max-h-36 flex-col gap-1 overflow-y-auto text-sm sm:right-auto sm:max-h-48 sm:w-96"></div>
@@ -111,6 +125,7 @@ export const prerender = false;
           <input id="chat-input" type="text" maxlength="200" placeholder="Írj kommentet…" autocomplete="off" enterkeyhint="send" class="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-purple-50 placeholder:text-purple-200/60 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/70" />
           <button type="submit" aria-label="Komment küldése" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg font-black text-white hover:bg-purple-500">➤</button>
         </form>
+        <button id="btn-like" type="button" aria-label="Szív küldése a támogatott csapatnak" title="Szív a támogatott csapatnak (körönként max 3 pont)" class="relative hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-pink-600 text-[20px] shadow-[0_0_18px_rgba(244,63,94,0.85)] transition hover:scale-105 active:scale-90">❤️<span id="like-count" class="absolute -bottom-1 -right-1 rounded-full bg-purple-950 px-1.5 py-px text-[10px] font-black leading-tight text-rose-200 ring-1 ring-rose-400/70">0/3</span></button>
         <button id="btn-gift-open" type="button" aria-label="Ajándékok megnyitása" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-rose-500 text-[22px] shadow-[0_0_18px_rgba(217,70,239,0.85)] transition hover:scale-105 active:scale-95">🎁</button>
       </div>
     </div>
@@ -125,6 +140,10 @@ export const prerender = false;
       ⏹ Kilépés az adásból
     </button>
   </section>
+
+  <!-- Combo jelzés és gyors újraküldés gomb (TikTok-stílus) -->
+  <div id="combo-banner" class="vybe-combo-pop pointer-events-none fixed left-1/2 top-20 z-40 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-fuchsia-600 px-6 py-2.5 text-xl font-black text-white shadow-[0_0_30px_rgba(249,115,22,0.95)]"></div>
+  <button id="btn-combo" type="button" class="fixed bottom-40 right-3 z-40 hidden max-w-[80vw] truncate rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-5 py-3 font-black text-white shadow-[0_0_24px_rgba(249,115,22,0.9)] transition hover:scale-105 active:scale-95"></button>
 
   <!-- TikTok-szerű ajándékpanel: alulról felcsúszó lap (bottom sheet)
        kategória fülekkel, ajándék-ráccsal és Küldés gombbal. -->
@@ -239,6 +258,35 @@ export const prerender = false;
   .vybe-gift-selected {
     animation: vybe-gift-selected-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
+  /* Felrepülő szívek, combo és speed challenge animációk */
+  .vybe-heart {
+    position: absolute;
+    bottom: 6%;
+    pointer-events: none;
+    animation: vybe-heart-float 2.4s ease-out forwards;
+    will-change: transform, opacity;
+  }
+  @keyframes vybe-heart-float {
+    0% { transform: translateY(0) translateX(0) scale(0.6) rotate(-8deg); opacity: 0; }
+    12% { opacity: 1; }
+    55% { transform: translateY(-38vh) translateX(var(--sway, 18px)) scale(1.1) rotate(8deg); opacity: 1; }
+    100% { transform: translateY(-62vh) translateX(calc(var(--sway, 18px) * -0.7)) scale(0.85) rotate(-6deg); opacity: 0; }
+  }
+  .vybe-combo-pop {
+    animation: vybe-combo-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes vybe-combo-pop {
+    0% { transform: translateX(-50%) scale(0.5) rotate(-4deg); opacity: 0; }
+    60% { transform: translateX(-50%) scale(1.18) rotate(2deg); opacity: 1; }
+    100% { transform: translateX(-50%) scale(1) rotate(0deg); opacity: 1; }
+  }
+  .vybe-speed-pulse {
+    animation: vybe-speed-pulse 0.7s ease-in-out infinite;
+  }
+  @keyframes vybe-speed-pulse {
+    0%, 100% { transform: scale(1); filter: brightness(1); }
+    50% { transform: scale(1.03); filter: brightness(1.25); }
+  }
   @keyframes vybe-gift-selected-pop {
     0% { transform: scale(0.92); }
     60% { transform: scale(1.05); }
@@ -312,6 +360,28 @@ export const prerender = false;
   let chatTeamId = "";
   let chatFilter: string = "all";
   let timerInterval: number | undefined;
+  // TikTok-csomag állapota: like-pont, MVP, visszavágó, speed, combo.
+  let battlePhase: "waiting" | "running" | "finished" = "waiting";
+  let battleRound = 1;
+  const LIKE_LIMIT = 3;
+  let likesUsed = 0;
+  let lastLikeLimitMsgAt = 0;
+  let speedStartAt = 0;
+  let speedEndAt = 0;
+  let speedStartAnnounced = false;
+  let speedEndAnnounced = false;
+  let comboGiftId = "";
+  let comboTargetId = "";
+  let comboCount = 0;
+  let comboLastAt = 0;
+  let lastGiftSent: (typeof GIFTS)[number] | null = null;
+  let lastGiftTargetId = "";
+  let comboHideTimer: number | undefined;
+  let comboTickTimer: number | undefined;
+  let comboBannerTimer: number | undefined;
+  let sendingGift = false;
+  let rematchRequestedByMe = false;
+  let rematchRequestFrom = "";
 
   // Különleges ajándék-katalógus. A pontok játékpontok: nem pénz és nem token,
   // vásárolni nem lehet őket.
@@ -364,6 +434,30 @@ export const prerender = false;
     const prev = gifters.get(senderId);
     gifters.set(senderId, { name: senderName, points: (prev?.points ?? 0) + points });
   }
+  // Támogatók célpontonként (MVP-hez): kulcs "küldő->célpont".
+  const supporters = new Map<string, { senderId: string; senderName: string; targetId: string; points: number }>();
+  function recordSupporter(senderId: string, senderName: string, targetId: string, points: number) {
+    if (!senderId || !targetId || points <= 0) return;
+    const key = `${senderId}->${targetId}`;
+    const prev = supporters.get(key);
+    supporters.set(key, { senderId, senderName, targetId, points: (prev?.points ?? 0) + points });
+  }
+  function mergeSupporters(all: unknown) {
+    if (!all || typeof all !== "object") return;
+    for (const [key, value] of Object.entries(all as Record<string, any>)) {
+      const points = Number(value?.points) || 0;
+      const prev = supporters.get(key);
+      if (!prev || points > prev.points) {
+        supporters.set(key, {
+          senderId: String(value?.senderId ?? prev?.senderId ?? ""),
+          senderName: String(value?.senderName ?? prev?.senderName ?? "Valaki"),
+          targetId: String(value?.targetId ?? prev?.targetId ?? ""),
+          points,
+        });
+      }
+    }
+  }
+
   function mergeGifters(all: unknown) {
     if (!all || typeof all !== "object") return;
     for (const [id, value] of Object.entries(all as Record<string, any>)) {
@@ -1124,11 +1218,239 @@ export const prerender = false;
     document.getElementById("battle-fill-a")!.style.width = `${pctA}%`;
     refreshGiftPanel();
     refreshChatTeamChips();
+    updateLikeButton();
+  }
+
+  // ---------- TikTok-csomag segédfüggvények ----------
+
+  function speedMultiplier(): number {
+    const now = Date.now();
+    return battlePhase === "running" && speedStartAt > 0 && now >= speedStartAt && now < speedEndAt ? 2 : 1;
+  }
+
+  function updateSpeedBanner() {
+    const banner = document.getElementById("speed-banner");
+    if (!banner) return;
+    const now = Date.now();
+    if (battlePhase === "running" && speedStartAt > 0 && now >= speedStartAt && now < speedEndAt) {
+      const left = Math.max(1, Math.ceil((speedEndAt - now) / 1000));
+      banner.textContent = `⚡ SPEED CHALLENGE – minden ajándék 2× pontot ér! (${left} mp)`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+
+  function spawnHearts(side: "a" | "b" | "", count = 1) {
+    const layer = document.getElementById("hearts-layer");
+    if (!layer) return;
+    for (let i = 0; i < count; i++) {
+      const heart = document.createElement("span");
+      heart.className = "vybe-heart";
+      heart.textContent = side === "a" ? "💜" : side === "b" ? "🩷" : "❤️";
+      const baseLeft = side === "a" ? 14 + Math.random() * 26 : side === "b" ? 60 + Math.random() * 26 : 38 + Math.random() * 24;
+      heart.style.left = `${baseLeft}%`;
+      heart.style.fontSize = `${24 + Math.random() * 22}px`;
+      heart.style.setProperty("--sway", `${Math.round((Math.random() - 0.5) * 70)}px`);
+      heart.style.animationDelay = `${i * 0.12}s`;
+      heart.style.textShadow = "0 0 14px rgba(244,114,182,0.95)";
+      layer.appendChild(heart);
+      window.setTimeout(() => heart.remove(), 2800 + i * 120);
+    }
+  }
+
+  function updateLikeButton() {
+    const btn = document.getElementById("btn-like");
+    if (!btn) return;
+    btn.classList.toggle("hidden", !isBattle);
+    btn.classList.toggle("flex", isBattle);
+    const countEl = document.getElementById("like-count");
+    if (countEl) countEl.textContent = `${likesUsed}/${LIKE_LIMIT}`;
+    const teamName = chatTeamId ? publisherNames.get(chatTeamId) : "";
+    btn.title = teamName
+      ? `Szív ${teamName} csapatának (körönként max ${LIKE_LIMIT} pont)`
+      : `Szív a támogatott csapatnak (körönként max ${LIKE_LIMIT} pont)`;
+  }
+
+  // Like-koppintás: szívenként 1 pont a támogatott csapatnak,
+  // fejenként legfeljebb LIKE_LIMIT pont körönként (mint TikTokon).
+  // A limit után is repülnek a szívek, de pont már nem jár.
+  function sendLike() {
+    if (!room || !isBattle) return;
+    syncPublishersFromRoom();
+    refreshChatTeamChips();
+    const ids = [...publisherNames.keys()];
+    const targetId = chatTeamId && publisherNames.has(chatTeamId) ? chatTeamId : ids[0] ?? "";
+    if (ids.length < 2 || !targetId) {
+      showMsg("⏳ Még nincs ellenfél a párbajban – szívet akkor küldhetsz pontért, ha mindketten bent vagytok.");
+      return;
+    }
+    if (battlePhase === "finished") {
+      showMsg("A párbaj véget ért – kérj visszavágót, és az új körben újra küldhetsz szíveket pontért.");
+      return;
+    }
+    const side = chatTeamSide(targetId);
+    spawnHearts(side, likesUsed < LIKE_LIMIT ? 2 : 1);
+    if (likesUsed >= LIKE_LIMIT) {
+      if (Date.now() - lastLikeLimitMsgAt > 6000) {
+        lastLikeLimitMsgAt = Date.now();
+        addSystemChat(`❤️ Elérted a körönkénti ${LIKE_LIMIT} like-pontot – szíveket továbbra is küldhetsz!`);
+      }
+      return;
+    }
+    likesUsed += 1;
+    scores.set(targetId, (scores.get(targetId) ?? 0) + 1);
+    recordSupporter(myIdentity, myName, targetId, 1);
+    sendData({
+      type: "like",
+      side: targetId,
+      points: 1,
+      senderId: myIdentity,
+      senderName: myName,
+      all: Object.fromEntries(scores),
+      supporters: Object.fromEntries(supporters),
+    });
+    updateLikeButton();
+    refreshBattleBar();
+  }
+
+  function showComboBanner(senderName: string, count: number, bonusPct: number) {
+    if (count < 2) return;
+    const banner = document.getElementById("combo-banner");
+    if (!banner) return;
+    banner.textContent = `🔥 COMBO ×${count} – ${senderName}${bonusPct > 0 ? ` (+${bonusPct}%)` : ""}`;
+    banner.classList.remove("hidden", "vybe-combo-pop");
+    void banner.offsetWidth;
+    banner.classList.add("vybe-combo-pop");
+    window.clearTimeout(comboBannerTimer);
+    comboBannerTimer = window.setTimeout(() => banner.classList.add("hidden"), 2600);
+  }
+
+  function hideComboButton() {
+    window.clearTimeout(comboHideTimer);
+    window.clearInterval(comboTickTimer);
+    document.getElementById("btn-combo")?.classList.add("hidden");
+  }
+
+  // Gyors újraküldés gomb: 10 másodpercig látszik ajándék küldése után,
+  // egy koppintással ugyanaz az ajándék megy újra ugyanannak – így
+  // épül a combo, mint TikTokon.
+  function updateComboButton() {
+    const btn = document.getElementById("btn-combo");
+    if (!btn || !lastGiftSent) return;
+    window.clearTimeout(comboHideTimer);
+    window.clearInterval(comboTickTimer);
+    const deadline = comboLastAt + 10000;
+    const render = () => {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      if (left <= 0) {
+        hideComboButton();
+        return;
+      }
+      btn.textContent =
+        comboCount >= 2
+          ? `🔥 COMBO ×${comboCount} – küldj még egyet! (${left} mp)`
+          : `🔥 Küldj még egyet ${lastGiftSent!.icon} – indíts combót! (${left} mp)`;
+      btn.classList.remove("hidden");
+    };
+    render();
+    comboTickTimer = window.setInterval(render, 500);
+    comboHideTimer = window.setTimeout(hideComboButton, 10200);
+  }
+
+  // Új kör (visszavágó) alapállapota: pontok, támogatók, like-ok,
+  // combo és speed nullázódnak. A troll ranglista megmarad.
+  function resetRoundState() {
+    scores.clear();
+    shownScoreA = 0;
+    shownScoreB = 0;
+    gifters.clear();
+    supporters.clear();
+    likesUsed = 0;
+    comboGiftId = "";
+    comboTargetId = "";
+    comboCount = 0;
+    comboLastAt = 0;
+    lastGiftSent = null;
+    lastGiftTargetId = "";
+    hideComboButton();
+    speedStartAt = 0;
+    speedEndAt = 0;
+    speedStartAnnounced = false;
+    speedEndAnnounced = false;
+    rematchRequestedByMe = false;
+    rematchRequestFrom = "";
+    document.getElementById("battle-result")?.classList.add("hidden");
+    document.getElementById("battle-mvp")?.classList.add("hidden");
+    document.getElementById("rematch-row")?.classList.add("hidden");
+    document.getElementById("rematch-row")?.classList.remove("flex");
+    document.getElementById("rematch-prompt")?.classList.add("hidden");
+    updateSpeedBanner();
+    updateLikeButton();
+    refreshBattleBar();
+    refreshGiftPanel();
+  }
+
+  function setRematchButton(text: string, disabled: boolean) {
+    const row = document.getElementById("rematch-row");
+    const btn = document.getElementById("btn-rematch") as HTMLButtonElement | null;
+    if (!row || !btn) return;
+    btn.textContent = text;
+    btn.disabled = disabled;
+    row.classList.remove("hidden");
+    row.classList.add("flex");
+  }
+
+  // Visszavágó indítása: csak a házigazda indítja az új kört, miután
+  // a másik fél elfogadta. A timer üzenet reset jelzéssel megy ki,
+  // így mindenkinél (nézőknél is) nullázódnak a pontok.
+  function startRematchRound() {
+    if (!isHost || !isBattle) return;
+    battleRound += 1;
+    const endsAt = Date.now() + 3 * 60 * 1000;
+    resetRoundState();
+    sendData({ type: "timer", endsAt, reset: true, round: battleRound });
+    startTimer(endsAt);
+    addSystemChat(`🔄 Visszavágó indul – ${battleRound}. kör! Sok sikert mindkét félnek!`);
+  }
+
+  function requestRematch() {
+    if (!room || !isBattle || !publishing) return;
+    syncPublishersFromRoom();
+    if (publisherNames.size < 2) {
+      showMsg("Az ellenfél már nincs bent – visszavágóhoz mindketten kellenek. Hívd meg újra párbajra fent.");
+      return;
+    }
+    rematchRequestedByMe = true;
+    sendData({ type: "rematch-request", fromId: myIdentity, fromName: myName });
+    setRematchButton("🔄 Visszavágó kérve – várjuk a választ…", true);
+    addSystemChat(`🔄 ${myName} visszavágót kért!`);
+  }
+
+  function handleRematchRequest(fromId: string, fromName: string) {
+    if (!isBattle || fromId === myIdentity) return;
+    addSystemChat(`🔄 ${fromName} visszavágót kért!`);
+    if (!publishing) return;
+    // Ha mindketten egyszerre kértünk visszavágót, az elfogadásnak számít.
+    if (rematchRequestedByMe) {
+      if (isHost) startRematchRound();
+      else sendData({ type: "rematch-accept", fromId: myIdentity, fromName: myName });
+      return;
+    }
+    rematchRequestFrom = fromId;
+    const prompt = document.getElementById("rematch-prompt");
+    const text = document.getElementById("rematch-prompt-text");
+    if (text) text.textContent = `🔄 ${fromName} visszavágót kér! Elfogadod az új kört?`;
+    prompt?.classList.remove("hidden");
   }
 
   // Ajándék küldése a kiválasztott félnek (párbajban a támogatott
   // közvetítőnek, élő adásban a házigazdának).
   async function sendGift(gift: Gift): Promise<boolean> {
+    if (isBattle && battlePhase === "finished") {
+      showMsg("A párbaj véget ért – kérj visszavágót, és az új körben újra küldhetsz ajándékot.");
+      return false;
+    }
     if (!room) {
       showMsg("Előbb csatlakozz az élő adáshoz vagy a párbajhoz, utána küldhetsz ajándékot.");
       return false;
@@ -1178,13 +1500,33 @@ export const prerender = false;
     // jelenjen meg; nézőként kamera nélkül marad a profilkép.
     const selfie =
       gift.points >= 100 || gift.id === "puszi" || gift.id === "fing-arcba" ? captureSelfie() : "";
+    // Combo: ugyanaz az ajándék ugyanannak 10 másodpercen belül újra
+    // küldve combót épít. Minden combo szint +10% bónuszt ad
+    // (legfeljebb +100%), TikTok-stílusú számlálóval és animációval.
+    // Speed challenge alatt az ajándék 2× pontot ér.
+    const now = Date.now();
+    comboCount =
+      comboGiftId === gift.id && comboTargetId === targetId && now - comboLastAt <= 10000
+        ? comboCount + 1
+        : 1;
+    comboGiftId = gift.id;
+    comboTargetId = targetId;
+    comboLastAt = now;
+    const comboBonusPct = Math.min(comboCount - 1, 10) * 10;
+    const multiplier = isBattle ? speedMultiplier() : 1;
+    const effectivePoints = Math.round(gift.points * multiplier * (1 + comboBonusPct / 100));
     if (gift.kind === "mem") recordTroll(targetId, targetName);
-    recordGifter(myIdentity, myName, gift.points);
+    recordGifter(myIdentity, myName, effectivePoints);
+    recordSupporter(myIdentity, myName, targetId, effectivePoints);
     const giftPayload = {
       senderId: myIdentity,
       senderName: myName,
       avatarUrl: myAvatar,
-      points: gift.points,
+      points: effectivePoints,
+      basePoints: gift.points,
+      multiplier,
+      combo: comboCount,
+      comboBonusPct,
       targetId,
       targetName,
       selfie,
@@ -1192,13 +1534,14 @@ export const prerender = false;
       giftIcon: gift.icon,
     };
     if (isBattle) {
-      scores.set(targetId, (scores.get(targetId) ?? 0) + gift.points);
+      scores.set(targetId, (scores.get(targetId) ?? 0) + effectivePoints);
       sendData({
         type: "score",
         side: targetId,
-        points: gift.points,
+        points: effectivePoints,
         all: Object.fromEntries(scores),
         gifters: Object.fromEntries(gifters),
+        supporters: Object.fromEntries(supporters),
         trolls: Object.fromEntries(trolls),
         gift: giftPayload,
       });
@@ -1206,12 +1549,18 @@ export const prerender = false;
       sendData({
         type: "live-gift",
         gifters: Object.fromEntries(gifters),
+        supporters: Object.fromEntries(supporters),
         trolls: Object.fromEntries(trolls),
         gift: giftPayload,
       });
     }
-    showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name, targetId);
-    addSystemChat(`🎁 ${myName} ${gift.icon} ${gift.name} ajándékot küldött ${targetName} részére (+${gift.points})`);
+    showGiftAnimation(myName, myAvatar, effectivePoints, targetName, selfie, gift.icon, gift.name, targetId);
+    const extras = `${multiplier > 1 ? " ⚡2× SPEED" : ""}${comboCount >= 2 ? ` 🔥Combo ×${comboCount}` : ""}`;
+    addSystemChat(`🎁 ${myName} ${gift.icon} ${gift.name} ajándékot küldött ${targetName} részére (+${effectivePoints}${extras})`);
+    if (comboCount >= 2) showComboBanner(myName, comboCount, comboBonusPct);
+    lastGiftSent = gift;
+    lastGiftTargetId = targetId;
+    updateComboButton();
     refreshBattleBar();
     refreshGiftPanel();
     return true;
@@ -1377,8 +1726,9 @@ export const prerender = false;
     const selectedGift = GIFTS.find((g) => g.id === selectedGiftId);
     const selectedEl = document.getElementById("gift-selected")!;
     const targetName = giftTargetId ? publisherNames.get(giftTargetId) ?? "" : "";
+    const speedNow = isBattle ? speedMultiplier() : 1;
     selectedEl.textContent = selectedGift
-      ? `${selectedGift.icon} ${selectedGift.name} · 💎 ${selectedGift.points}${targetName ? ` → ${targetName}` : isBattle ? " → ⏳ ellenfélre várunk" : ""}`
+      ? `${selectedGift.icon} ${selectedGift.name} · 💎 ${selectedGift.points}${speedNow > 1 ? ` ⚡2× = ${selectedGift.points * 2} pont` : ""}${targetName ? ` → ${targetName}` : isBattle ? " → ⏳ ellenfélre várunk" : ""}`
       : "Válassz ajándékot";
   }
 
@@ -1386,6 +1736,10 @@ export const prerender = false;
     const resultEl = document.getElementById("battle-result")!;
     const ids = [...publisherNames.keys()];
     if (ids.length < 2) return;
+    const alreadyFinished = battlePhase === "finished";
+    battlePhase = "finished";
+    updateSpeedBanner();
+    document.getElementById("btn-timer")?.classList.add("hidden");
     const [a, b] = ids;
     const sa = scores.get(a) ?? 0;
     const sb = scores.get(b) ?? 0;
@@ -1394,22 +1748,77 @@ export const prerender = false;
         ? "🤝 Döntetlen!"
         : `🏆 Győztes: ${publisherNames.get(sa > sb ? a : b)} (${Math.max(sa, sb)} pont)`;
     resultEl.classList.remove("hidden");
+    // MVP: a győztes oldal legtöbb pontot adó támogatója (ajándék +
+    // like együtt). A két párbajozó nem számít bele, csak a támogatók.
+    const mvpEl = document.getElementById("battle-mvp");
+    if (mvpEl) {
+      const winnerId = sa === sb ? "" : sa > sb ? a : b;
+      const mvp = winnerId
+        ? [...supporters.values()]
+            .filter((sup) => sup.targetId === winnerId && !ids.includes(sup.senderId))
+            .sort((x, y) => y.points - x.points)[0]
+        : undefined;
+      if (mvp && mvp.points > 0) {
+        mvpEl.textContent = `🏆 MVP: ${mvp.senderName} – ${mvp.points} ponttal támogatta a győztest!`;
+        mvpEl.classList.remove("hidden");
+      } else {
+        mvpEl.classList.add("hidden");
+      }
+    }
+    // Visszavágó gomb a két párbajozónak. Ha már kértünk visszavágót,
+    // a gomb állapota megmarad (a showResult többször is lefuthat).
+    if (publishing && ids.includes(myIdentity) && !alreadyFinished) {
+      setRematchButton("🔄 Visszavágó", false);
+    } else if (publishing && ids.includes(myIdentity) && !rematchRequestedByMe && !rematchRequestFrom) {
+      setRematchButton("🔄 Visszavágó", false);
+    }
   }
 
   function startTimer(endsAt: number) {
     const timerEl = document.getElementById("battle-timer")!;
     const resultEl = document.getElementById("battle-result")!;
     resultEl.classList.add("hidden");
+    document.getElementById("battle-mvp")?.classList.add("hidden");
+    document.getElementById("rematch-row")?.classList.add("hidden");
+    document.getElementById("rematch-row")?.classList.remove("flex");
+    document.getElementById("rematch-prompt")?.classList.add("hidden");
+    document.getElementById("btn-timer")?.classList.add("hidden");
+    battlePhase = "running";
+    // Speed challenge: a 3 perces kör közepén, az 1. perc után indul
+    // 30 másodpercre, amikor minden ajándék 2× pontot ér. Az ablakot
+    // mindenki ugyanabból a körvég-időből számolja, így szinkronban van.
+    speedStartAt = endsAt - 120000;
+    speedEndAt = speedStartAt + 30000;
+    const now0 = Date.now();
+    speedStartAnnounced = now0 >= speedEndAt;
+    speedEndAnnounced = now0 >= speedEndAt;
     window.clearInterval(timerInterval);
-    timerInterval = window.setInterval(() => {
-      const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    const tick = () => {
+      const now = Date.now();
+      const left = Math.max(0, Math.round((endsAt - now) / 1000));
       timerEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      if (!speedStartAnnounced && now >= speedStartAt && now < speedEndAt) {
+        speedStartAnnounced = true;
+        addSystemChat("⚡ SPEED CHALLENGE! 30 másodpercig minden ajándék 2× pontot ér!");
+        refreshGiftPanel();
+      }
+      if (!speedEndAnnounced && now >= speedEndAt) {
+        speedEndAnnounced = true;
+        if (speedStartAnnounced) addSystemChat("⚡ A SPEED CHALLENGE véget ért – az ajándékok újra normál pontot érnek.");
+        refreshGiftPanel();
+      }
+      updateSpeedBanner();
       if (left <= 0) {
         window.clearInterval(timerInterval);
         if (isHost) {
           // A házigazda állása a végleges: elküldi mindenkinek, hogy
-          // mindkét telefonon ugyanaz a győztes jelenjen meg.
-          sendData({ type: "result", all: Object.fromEntries(scores) });
+          // mindkét telefonon ugyanaz a győztes és MVP jelenjen meg.
+          sendData({
+            type: "result",
+            all: Object.fromEntries(scores),
+            gifters: Object.fromEntries(gifters),
+            supporters: Object.fromEntries(supporters),
+          });
           showResult();
           const ids = [...publisherNames.keys()];
           if (ids.length >= 2 && ids.includes(myIdentity)) {
@@ -1422,7 +1831,9 @@ export const prerender = false;
           window.setTimeout(showResult, 3000);
         }
       }
-    }, 500);
+    };
+    tick();
+    timerInterval = window.setInterval(tick, 500);
   }
 
   function attachVideo(track: any, identity: string, name: string, muted: boolean) {
@@ -1485,8 +1896,32 @@ export const prerender = false;
     shownScoreA = 0;
     shownScoreB = 0;
     gifters.clear();
+    supporters.clear();
     trolls.clear();
     giftTargetId = "";
+    battlePhase = "waiting";
+    battleRound = 1;
+    likesUsed = 0;
+    speedStartAt = 0;
+    speedEndAt = 0;
+    speedStartAnnounced = false;
+    speedEndAnnounced = false;
+    comboGiftId = "";
+    comboTargetId = "";
+    comboCount = 0;
+    comboLastAt = 0;
+    lastGiftSent = null;
+    lastGiftTargetId = "";
+    rematchRequestedByMe = false;
+    rematchRequestFrom = "";
+    hideComboButton();
+    document.getElementById("combo-banner")?.classList.add("hidden");
+    document.getElementById("speed-banner")?.classList.add("hidden");
+    document.getElementById("battle-result")?.classList.add("hidden");
+    document.getElementById("battle-mvp")?.classList.add("hidden");
+    document.getElementById("rematch-row")?.classList.add("hidden");
+    document.getElementById("rematch-prompt")?.classList.add("hidden");
+    document.getElementById("battle-timer")!.textContent = "3:00";
     videosEl.className = isBattle ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3";
     publisherNames.clear();
     if (info.publish) publisherNames.set(myIdentity, myName);
@@ -1561,9 +1996,17 @@ export const prerender = false;
               rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
                 ? rawSelfie
                 : "";
+            const recvExtras = `${Number(data.gift.multiplier) > 1 ? " ⚡2× SPEED" : ""}${Number(data.gift.combo) >= 2 ? ` 🔥Combo ×${Number(data.gift.combo)}` : ""}`;
             addSystemChat(
-              `🎁 ${String(data.gift.senderName ?? participant?.name ?? "Valaki")} ${String(data.gift.giftIcon ?? "")} ${String(data.gift.giftName ?? "ajándékot")} küldött ${String(data.gift.targetName ?? "")} részére (+${Number(data.gift.points) || 0})`,
+              `🎁 ${String(data.gift.senderName ?? participant?.name ?? "Valaki")} ${String(data.gift.giftIcon ?? "")} ${String(data.gift.giftName ?? "ajándékot")} küldött ${String(data.gift.targetName ?? "")} részére (+${Number(data.gift.points) || 0}${recvExtras})`,
             );
+            if (Number(data.gift.combo) >= 2) {
+              showComboBanner(
+                String(data.gift.senderName ?? participant?.name ?? "Valaki"),
+                Number(data.gift.combo),
+                Number(data.gift.comboBonusPct) || 0,
+              );
+            }
             showGiftAnimation(
               String(data.gift.senderName ?? participant?.name ?? "Valaki"),
               String(data.gift.avatarUrl ?? ""),
@@ -1597,30 +2040,69 @@ export const prerender = false;
           };
           if (data.type === "live-gift") {
             mergeGifters(data.gifters);
+            mergeSupporters(data.supporters);
             syncTrolls();
             showReceivedGift();
             refreshGiftPanel();
           }
           if (data.type === "score" && typeof data.side === "string") {
+            // Egyidejű küldéseknél sem vész el pont: a növekményt
+            // hozzáadjuk, a küldő összesítője pedig a lemaradást pótolja.
+            const delta = Number(data.points) || 0;
+            const senderTotal =
+              data.all && typeof data.all === "object" ? Number(data.all[data.side]) || 0 : 0;
+            scores.set(data.side, Math.max((scores.get(data.side) ?? 0) + delta, senderTotal));
             if (data.all && typeof data.all === "object") {
               for (const [k, v] of Object.entries(data.all)) {
-                scores.set(k, Math.max(scores.get(k) ?? 0, Number(v) || 0));
+                if (k !== data.side) scores.set(k, Math.max(scores.get(k) ?? 0, Number(v) || 0));
               }
-            } else {
-              scores.set(data.side, (scores.get(data.side) ?? 0) + (Number(data.points) || 0));
             }
             mergeGifters(data.gifters);
+            mergeSupporters(data.supporters);
             syncTrolls();
             showReceivedGift();
             refreshBattleBar();
             refreshGiftPanel();
           }
+          if (data.type === "like" && typeof data.side === "string") {
+            const delta = Number(data.points) || 0;
+            const senderTotal =
+              data.all && typeof data.all === "object" ? Number(data.all[data.side]) || 0 : 0;
+            scores.set(data.side, Math.max((scores.get(data.side) ?? 0) + delta, senderTotal));
+            mergeSupporters(data.supporters);
+            spawnHearts(chatTeamSide(data.side), 2);
+            refreshBattleBar();
+          }
+          if (data.type === "rematch-request") {
+            handleRematchRequest(
+              String(participant?.identity ?? data.fromId ?? ""),
+              String(data.fromName ?? participant?.name ?? "Az ellenfél"),
+            );
+          }
+          if (data.type === "rematch-accept") {
+            addSystemChat(`🔄 ${String(data.fromName ?? participant?.name ?? "Az ellenfél")} elfogadta a visszavágót!`);
+            if (isHost) startRematchRound();
+          }
+          if (data.type === "rematch-decline") {
+            rematchRequestedByMe = false;
+            addSystemChat(`🔄 ${String(data.fromName ?? participant?.name ?? "Az ellenfél")} most nem kér visszavágót.`);
+            if (publishing) setRematchButton("🔄 Visszavágó", false);
+          }
           if (data.type === "result" && data.all && typeof data.all === "object") {
             for (const [k, v] of Object.entries(data.all)) scores.set(k, Number(v) || 0);
+            mergeGifters(data.gifters);
+            mergeSupporters(data.supporters);
             refreshBattleBar();
             showResult();
           }
-          if (data.type === "timer" && typeof data.endsAt === "number") startTimer(data.endsAt);
+          if (data.type === "timer" && typeof data.endsAt === "number") {
+            if (data.reset) {
+              battleRound = Number(data.round) || battleRound + 1;
+              resetRoundState();
+              addSystemChat(`🔄 Visszavágó indul – ${battleRound}. kör! Sok sikert mindkét félnek!`);
+            }
+            startTimer(data.endsAt);
+          }
         } catch {}
       })
       .on(LK.RoomEvent.AudioPlaybackStatusChanged, () => {
@@ -1646,6 +2128,7 @@ export const prerender = false;
     stageEl.classList.remove("hidden");
     document.getElementById("stage-title")!.textContent = title;
     document.getElementById("battle-bar")!.classList.toggle("hidden", !isBattle);
+    updateLikeButton();
     document.getElementById("btn-timer")!.classList.toggle("hidden", !(isBattle && isHost));
     // Új adásnál a csapatválasztás alaphelyzetbe áll.
     chatTeamId = "";
@@ -1736,6 +2219,10 @@ export const prerender = false;
   function leave(disconnect = true) {
     if (room && disconnect) room.disconnect();
     room = null;
+    battlePhase = "waiting";
+    hideComboButton();
+    document.getElementById("combo-banner")?.classList.add("hidden");
+    document.getElementById("speed-banner")?.classList.add("hidden");
     window.clearInterval(timerInterval);
     setGiftSheet(false);
     stageEl.classList.add("hidden");
@@ -1780,12 +2267,45 @@ export const prerender = false;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") setGiftSheet(false);
   });
+  async function sendGiftGuarded(gift: Gift): Promise<boolean> {
+    if (sendingGift) return false;
+    sendingGift = true;
+    try {
+      return await sendGift(gift);
+    } finally {
+      sendingGift = false;
+    }
+  }
   document.getElementById("btn-gift-send")!.addEventListener("click", async () => {
     const gift = GIFTS.find((g) => g.id === selectedGiftId);
     if (!gift) return;
     // Sikeres küldés után a panel bezárul, hogy az ajándék-animáció
     // teljes méretben látszódjon a videón (mint TikTokon).
-    if (await sendGift(gift)) setGiftSheet(false);
+    if (await sendGiftGuarded(gift)) setGiftSheet(false);
+  });
+  document.getElementById("btn-combo")!.addEventListener("click", async () => {
+    if (!lastGiftSent) return;
+    // A combo ugyanannak a félnek megy, mint az előző ajándék.
+    if (lastGiftTargetId && publisherNames.has(lastGiftTargetId)) giftTargetId = lastGiftTargetId;
+    await sendGiftGuarded(lastGiftSent);
+  });
+  document.getElementById("btn-like")!.addEventListener("click", () => sendLike());
+  document.getElementById("btn-rematch")!.addEventListener("click", () => requestRematch());
+  document.getElementById("btn-rematch-accept")!.addEventListener("click", () => {
+    document.getElementById("rematch-prompt")?.classList.add("hidden");
+    rematchRequestFrom = "";
+    if (isHost) {
+      startRematchRound();
+    } else {
+      sendData({ type: "rematch-accept", fromId: myIdentity, fromName: myName });
+      setRematchButton("🔄 Visszavágó elfogadva – indul…", true);
+      addSystemChat(`🔄 ${myName} elfogadta a visszavágót!`);
+    }
+  });
+  document.getElementById("btn-rematch-decline")!.addEventListener("click", () => {
+    document.getElementById("rematch-prompt")?.classList.add("hidden");
+    rematchRequestFrom = "";
+    sendData({ type: "rematch-decline", fromId: myIdentity, fromName: myName });
   });
   document.getElementById("btn-start-live")!.addEventListener("click", () =>
     join({ publish: true }, "📡 A te élő adásod"),

@@ -63,7 +63,37 @@ export const POST: APIRoute = async ({ request }) => {
   // csak kölcsönös követők léphetnek be egymáshoz.
   if (publish) {
     if (room.startsWith('vybe-') && room !== `vybe-${username}`) {
-      return json({ error: 'Csak a saját élő adásodban közvetíthetsz.' }, 403)
+      // Multi-guest: vendégként csak kölcsönös követő közvetíthet a
+      // házigazda élő adásában (ugyanaz a szabály, mint a párbajnál).
+      const hostUsername = room.slice('vybe-'.length)
+      const { data: host } = await supabase
+        .from('profiles')
+        .select('id, username')
+        .eq('username', hostUsername)
+        .single()
+      if (!host) return json({ error: 'Az élő adás házigazdája nem található.' }, 404)
+      const { data: followRows } = await supabase
+        .from('follows')
+        .select('follower_id, following_id')
+        .or(
+          `and(follower_id.eq.${userData.user.id},following_id.eq.${host.id}),` +
+            `and(follower_id.eq.${host.id},following_id.eq.${userData.user.id})`,
+        )
+      const mutual =
+        (followRows ?? []).some(
+          (r) => r.follower_id === userData.user.id && r.following_id === host.id,
+        ) &&
+        (followRows ?? []).some(
+          (r) => r.follower_id === host.id && r.following_id === userData.user.id,
+        )
+      if (!mutual) {
+        return json(
+          {
+            error: `Vendégként csak kölcsönös követők csatlakozhatnak az élő adáshoz. Kövessétek be egymást @${hostUsername} felhasználóval!`,
+          },
+          403,
+        )
+      }
     }
     if (room.startsWith('parbaj-')) {
       const hostPart = room.slice('parbaj-'.length)

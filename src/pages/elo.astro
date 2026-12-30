@@ -141,6 +141,7 @@ export const prerender = false;
         <button id="btn-pin-toggle" type="button" class="rounded-full bg-purple-600 px-4 py-1.5 text-sm font-black text-white hover:bg-purple-500">📌 Üzenet rögzítése</button>
         <button id="btn-mod-toggle" type="button" class="rounded-full bg-sky-600 px-4 py-1.5 text-sm font-black text-white hover:bg-sky-500">🛡️ Moderátorok</button>
         <button id="btn-banned-toggle" type="button" class="rounded-full bg-red-600 px-4 py-1.5 text-sm font-black text-white hover:bg-red-500">🚫 Tiltott szavak</button>
+        <button id="btn-guest-toggle" type="button" class="rounded-full bg-emerald-600 px-4 py-1.5 text-sm font-black text-white hover:bg-emerald-500">👥 Vendég hívása</button>
       </div>
       <form id="goal-form" class="mt-3 hidden flex-col gap-2">
         <div class="flex flex-wrap items-center gap-2">
@@ -179,6 +180,14 @@ export const prerender = false;
         <p class="text-sm text-purple-300/80">A moderátor törölheti a kommenteket és rögzíthet üzenetet az adás alatt. Koppints egy résztvevő nevére a kijelöléshez/visszavonáshoz.</p>
         <div id="mod-participants" class="flex flex-wrap gap-2"></div>
         <p id="mod-list" class="text-sm font-bold text-sky-200"></p>
+      </div>
+      <div id="guest-form" class="mt-3 hidden flex-col gap-2">
+        <p class="text-sm text-purple-300/80">Hívj vendéget az élő adásodba kamerával (multi-guest)! Csak kölcsönös követő csatlakozhat vendégként. Küldd el neki ezt a linket, vagy a „Most élőben” listában nyomja meg a „👥 Vendégként csatlakozom” gombot:</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="guest-link" type="text" readonly class="min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-900 px-4 py-2 text-sm text-purple-100" />
+          <button id="btn-guest-copy" type="button" class="rounded-full bg-emerald-600 px-5 py-2 text-sm font-black text-white hover:bg-emerald-500">🔗 Link másolása</button>
+        </div>
+        <p id="guest-copy-msg" class="hidden text-sm font-bold text-emerald-300"></p>
       </div>
       <form id="banned-form" class="mt-3 hidden flex-col gap-2">
         <p class="text-sm text-purple-300/80">A tiltott szavakat a rendszer automatikusan kicsillagozza a kommentekben. Alapból is van szűrő, ide saját szavakat adhatsz hozzá vesszővel elválasztva.</p>
@@ -2461,13 +2470,18 @@ export const prerender = false;
     timerInterval = window.setInterval(tick, 500);
   }
 
+  function updateVideoGrid() {
+    syncPublishersFromRoom();
+    const multi = isBattle || publisherNames.size > 1;
+    videosEl.className = multi ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3";
+  }
   function attachVideo(track: any, identity: string, name: string, muted: boolean) {
     removeVideo(identity);
     const wrap = document.createElement("div");
     wrap.id = `video-${identity}`;
     wrap.className = "relative overflow-hidden rounded-xl border border-purple-500/40 bg-black";
     const el = track.attach();
-    el.className = isBattle ? "aspect-[3/4] w-full object-cover" : "aspect-video w-full object-cover";
+    el.className = isBattle || publisherNames.size > 1 ? "aspect-[3/4] w-full object-cover" : "aspect-video w-full object-cover";
     // A videóelem mindig néma (a hang külön sávon jön), különben a böngésző
     // blokkolja a lejátszást, és fekete kép látszik a másik félnél.
     el.muted = true;
@@ -2479,9 +2493,11 @@ export const prerender = false;
     label.textContent = `🔴 ${name}`;
     wrap.append(el, label);
     videosEl.appendChild(wrap);
+    updateVideoGrid();
   }
   function removeVideo(identity: string) {
     document.getElementById(`video-${identity}`)?.remove();
+    updateVideoGrid();
   }
 
   // Párbajmeghívó: a szoba indulása után csak a meghívott kap értesítést.
@@ -2915,7 +2931,7 @@ export const prerender = false;
       } catch {}
       try {
         await room.localParticipant.setCameraEnabled(true);
-        if (!invite) {
+        if (!invite && body.guest !== true) {
           void (async () => {
             const reminderIds = await claimScheduledReminders().catch(() => [] as string[]);
             await notifyFollowersLive(isBattle ? "battle" : "live", reminderIds);
@@ -3061,7 +3077,7 @@ export const prerender = false;
 
   // Házigazda eszközök: cél, szavazás, rögzítés űrlapjai.
   const toggleHostForm = (id: string) => {
-    for (const formId of ["goal-form", "poll-form", "pin-form", "mod-form", "banned-form"]) {
+    for (const formId of ["goal-form", "poll-form", "pin-form", "mod-form", "banned-form", "guest-form"]) {
       const form = document.getElementById(formId);
       if (!form) continue;
       const show = formId === id && form.classList.contains("hidden");
@@ -3079,6 +3095,29 @@ export const prerender = false;
   document.getElementById("btn-banned-toggle")!.addEventListener("click", () => {
     toggleHostForm("banned-form");
     renderModerators();
+  });
+  document.getElementById("btn-guest-toggle")!.addEventListener("click", () => {
+    toggleHostForm("guest-form");
+    const link = document.getElementById("guest-link") as HTMLInputElement | null;
+    if (link) link.value = `${window.location.origin}/elo?guest=${encodeURIComponent(myIdentity)}`;
+  });
+  document.getElementById("btn-guest-copy")!.addEventListener("click", async () => {
+    const link = document.getElementById("guest-link") as HTMLInputElement | null;
+    const msg = document.getElementById("guest-copy-msg");
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.value);
+      if (msg) {
+        msg.textContent = "✅ Link másolva – küldd el a vendégednek üzenetben!";
+        msg.classList.remove("hidden");
+      }
+    } catch {
+      link.select();
+      if (msg) {
+        msg.textContent = "Jelöld ki és másold ki a linket fent!";
+        msg.classList.remove("hidden");
+      }
+    }
   });
   document.getElementById("banned-form")!.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -3230,13 +3269,16 @@ export const prerender = false;
           </div>
           <div class="flex w-full flex-wrap gap-2 sm:w-auto">
             <button data-watch class="flex-1 whitespace-nowrap rounded-full bg-purple-600 px-3 py-2 text-sm font-bold text-white hover:bg-purple-500 sm:flex-none sm:px-4 sm:text-base">Nézem</button>
-            ${r.kind === "parbaj" ? `<button data-join class="flex-1 whitespace-nowrap rounded-full bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white hover:bg-fuchsia-500 sm:flex-none sm:px-4 sm:text-base">⚔️ Csatlakozom</button>` : ""}
+            ${r.kind === "parbaj" ? `<button data-join class="flex-1 whitespace-nowrap rounded-full bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white hover:bg-fuchsia-500 sm:flex-none sm:px-4 sm:text-base">⚔️ Csatlakozom</button>` : `<button data-guest class="flex-1 whitespace-nowrap rounded-full bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-500 sm:flex-none sm:px-4 sm:text-base">👥 Vendégként csatlakozom</button>`}
           </div>`;
         card.querySelector("[data-watch]")!.addEventListener("click", () =>
           join({ room: r.room, publish: false }, `${r.kind === "parbaj" ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${r.host}`),
         );
         card.querySelector("[data-join]")?.addEventListener("click", () =>
           join({ room: r.room, publish: true }, `⚔️ Párbaj – ${r.host} ellen`),
+        );
+        card.querySelector("[data-guest]")?.addEventListener("click", () =>
+          join({ room: r.room, publish: true, guest: true }, `👥 Vendég vagy ${r.host} élő adásában`),
         );
         listEl.appendChild(card);
       }
@@ -3297,6 +3339,16 @@ export const prerender = false;
         "A párbaj már véget ért, vagy a házigazda még nem indította el. Nézd meg a „Most élőben” listát lent, vagy hívd meg te őt párbajra fent.",
       );
     })();
+  }
+
+  // Vendégmeghívó link: /elo?guest=felhasznalonev — vendégként
+  // csatlakozunk a házigazda élő adásához kamerával (multi-guest).
+  const guestParam = inviteParams.get("guest") ?? "";
+  if (/^[A-Za-z0-9_.-]+$/.test(guestParam)) {
+    void join(
+      { room: `vybe-${guestParam}`, publish: true, guest: true },
+      `👥 Vendég vagy ${guestParam} élő adásában`,
+    );
   }
 
   // Mélylink a hírfolyamból / más oldalak élő sávjáról:

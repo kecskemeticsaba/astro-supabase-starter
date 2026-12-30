@@ -133,11 +133,14 @@ export const prerender = false;
         </div>
         <div id="gift-targets" class="mt-3 hidden flex-wrap items-center gap-2"></div>
         <div id="gift-tabs" class="mt-3 flex gap-2 overflow-x-auto pb-1"></div>
+        <!-- A hibaüzenet a panel rögzített tetején van, hogy mindig
+             látszódjon (korábban a görgethető részben, a rács alatt volt,
+             így a Küldésre koppintva nem látszott, mi a baj). -->
+        <p id="gift-sheet-msg" class="mt-2 hidden rounded-xl border border-fuchsia-400/50 bg-fuchsia-950/60 p-3 text-sm font-bold text-fuchsia-100"></p>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
         <p id="gift-kind-hint" class="mb-2 hidden text-xs text-lime-200/80"></p>
         <div id="gift-grid" class="grid grid-cols-4 gap-2 sm:grid-cols-6"></div>
-        <p id="gift-sheet-msg" class="mt-3 hidden rounded-xl border border-fuchsia-400/50 bg-fuchsia-950/60 p-3 text-sm text-fuchsia-100"></p>
         <p id="gift-note" class="mt-3 text-xs text-purple-300/70"></p>
         <div id="gift-top" class="mt-3 text-sm text-purple-200"></div>
         <div id="troll-top" class="mt-2 text-sm text-lime-200"></div>
@@ -930,8 +933,14 @@ export const prerender = false;
         (participant.trackPublications && participant.trackPublications.size > 0);
       if (canPublish) {
         publisherNames.set(participant.identity, participant.name || participant.identity);
-      } else if (participant.identity !== myIdentity) {
-        publisherNames.delete(participant.identity);
+      } else if (participant.permissions?.canPublish === false) {
+        // Csak a biztosan nézőt (canPublish kifejezetten false) vesszük ki.
+        // Ha a jogosultság még nem érkezett meg (undefined) és az ellenfél
+        // kamerája még nem indult el, a korábbi bejegyzését megtartjuk –
+        // különben eltűnt a listából, és nem volt kinek ajándékot küldeni.
+        if (participant.identity !== myIdentity) {
+          publisherNames.delete(participant.identity);
+        }
       }
     });
     for (const id of [...publisherNames.keys()]) {
@@ -1033,6 +1042,13 @@ export const prerender = false;
     // Küldés előtt frissítjük a közvetítők listáját a szobából, hogy a
     // csatlakozó félnél is meglegyen a másik fél mint célpont.
     refreshGiftPanel();
+    // Ha a kiválasztott célpont időközben eltűnt vagy saját magunkra
+    // mutatna, közvetlenül a közvetítők közül választunk: párbajozóként
+    // az ellenfelet, nézőként az első közvetítőt.
+    if (!giftTargetId || giftTargetId === myIdentity || !publisherNames.has(giftTargetId)) {
+      const ids = [...publisherNames.keys()];
+      giftTargetId = ids.find((id) => id !== myIdentity) ?? "";
+    }
     const targetId = giftTargetId;
     const targetName = publisherNames.get(targetId) ?? "";
     // Saját magának senki nem küldhet ajándékot: az animáció mindig
@@ -1041,8 +1057,10 @@ export const prerender = false;
     if (!targetId || !targetName) {
       showMsg(
         isBattle
-          ? "Várakozás ellenfélre – ajándékot akkor küldhetsz, ha a másik fél is csatlakozott."
-          : "Még nincs kinek ajándékot küldeni ebben az adásban.",
+          ? "⏳ Még nincs ellenfél a párbajban – ajándékot akkor küldhetsz neki, ha csatlakozott. A panelt nyitva hagyhatod, amint bent van, aktív lesz a Küldés."
+          : publishing
+            ? "Ez a te élő adásod – saját magadnak nem küldhetsz ajándékot, a nézők küldhetnek neked."
+            : "Még nincs kinek ajándékot küldeni ebben az adásban.",
       );
       return false;
     }
@@ -1175,8 +1193,19 @@ export const prerender = false;
         targetsEl.appendChild(btn);
       }
     } else {
-      targetsEl.classList.add("hidden");
-      targetsEl.classList.remove("flex");
+      // Nincs választható célpont: ezt írjuk ki a panel tetején, hogy
+      // egyértelmű legyen, miért nem küldhető még ajándék.
+      targetsEl.classList.remove("hidden");
+      targetsEl.classList.add("flex");
+      const status = document.createElement("p");
+      status.className =
+        "w-full rounded-xl border border-purple-400/40 bg-purple-900/50 px-3 py-2 text-sm font-bold text-purple-100";
+      status.textContent = isBattle
+        ? "⏳ Várakozás ellenfélre – amint csatlakozik a párbajhoz, küldhetsz neki ajándékot."
+        : publishing
+          ? "Ez a te élő adásod – a nézők küldhetnek neked ajándékot."
+          : "⏳ Még nincs közvetítő az adásban, akinek ajándékot küldhetnél.";
+      targetsEl.appendChild(status);
     }
 
     const noteEl = document.getElementById("gift-note")!;
@@ -1255,7 +1284,7 @@ export const prerender = false;
     const selectedEl = document.getElementById("gift-selected")!;
     const targetName = giftTargetId ? publisherNames.get(giftTargetId) ?? "" : "";
     selectedEl.textContent = selectedGift
-      ? `${selectedGift.icon} ${selectedGift.name} · 💎 ${selectedGift.points}${targetName ? ` → ${targetName}` : ""}`
+      ? `${selectedGift.icon} ${selectedGift.name} · 💎 ${selectedGift.points}${targetName ? ` → ${targetName}` : isBattle ? " → ⏳ ellenfélre várunk" : ""}`
       : "Válassz ajándékot";
   }
 
@@ -1619,6 +1648,7 @@ export const prerender = false;
   }
 
   // TikTok-szerű ajándékpanel (bottom sheet) nyitása/zárása.
+  let giftSheetTimer: number | undefined;
   function setGiftSheet(open: boolean) {
     const sheet = document.getElementById("gift-sheet")!;
     const backdrop = document.getElementById("gift-sheet-backdrop")!;
@@ -1626,9 +1656,23 @@ export const prerender = false;
     sheet.classList.toggle("pointer-events-none", !open);
     backdrop.classList.toggle("opacity-0", !open);
     backdrop.classList.toggle("pointer-events-none", !open);
+    window.clearInterval(giftSheetTimer);
     if (open) {
       document.getElementById("gift-sheet-msg")?.classList.add("hidden");
       refreshGiftPanel();
+      // Nyitott panelnél is figyeljük a résztvevőket: ha az ellenfél
+      // közben csatlakozik (és az esemény bármiért elmaradt), a célpont
+      // magától megjelenik, nem kell újranyitni a panelt. Csak akkor
+      // rajzolunk újra, ha a közvetítők listája tényleg változott.
+      let lastIds = [...publisherNames.keys()].join("|");
+      giftSheetTimer = window.setInterval(() => {
+        syncPublishersFromRoom();
+        const ids = [...publisherNames.keys()].join("|");
+        if (ids !== lastIds) {
+          lastIds = ids;
+          refreshGiftPanel();
+        }
+      }, 2000);
     }
   }
   document.getElementById("btn-gift-open")!.addEventListener("click", () => setGiftSheet(true));
@@ -1701,15 +1745,15 @@ export const prerender = false;
       listEl.innerHTML = "";
       for (const r of rooms) {
         const card = document.createElement("div");
-        card.className = "tesla-card flex flex-wrap items-center justify-between gap-3";
+        card.className = "tesla-card flex w-full max-w-full min-w-0 flex-wrap items-center justify-between gap-3";
         card.innerHTML = `
-          <div>
-            <p class="font-bold text-purple-100">${r.kind === "parbaj" ? "⚔️ PÁRBAJ" : "🔴 ÉLŐ"} – ${escapeHtml(r.host)}</p>
+          <div class="min-w-0 flex-1 basis-48">
+            <p class="truncate font-bold text-purple-100">${r.kind === "parbaj" ? "⚔️ PÁRBAJ" : "🔴 ÉLŐ"} – ${escapeHtml(r.host)}</p>
             <p class="text-sm text-purple-300/70">👁 ${r.participants} résztvevő</p>
           </div>
-          <div class="flex gap-2">
-            <button data-watch class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Nézem</button>
-            ${r.kind === "parbaj" ? `<button data-join class="rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white hover:bg-fuchsia-500">Csatlakozom közvetítőként</button>` : ""}
+          <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+            <button data-watch class="flex-1 whitespace-nowrap rounded-full bg-purple-600 px-3 py-2 text-sm font-bold text-white hover:bg-purple-500 sm:flex-none sm:px-4 sm:text-base">Nézem</button>
+            ${r.kind === "parbaj" ? `<button data-join class="flex-1 whitespace-nowrap rounded-full bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white hover:bg-fuchsia-500 sm:flex-none sm:px-4 sm:text-base">⚔️ Csatlakozom</button>` : ""}
           </div>`;
         card.querySelector("[data-watch]")!.addEventListener("click", () =>
           join({ room: r.room, publish: false }, `${r.kind === "parbaj" ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${r.host}`),

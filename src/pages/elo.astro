@@ -82,6 +82,17 @@ export const prerender = false;
         </div>
         <span class="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/80 bg-purple-950 text-xs font-black italic text-white shadow-[0_0_14px_rgba(217,70,239,0.9)]">VS</span>
       </div>
+      <!-- Power-upok (TikTok-stílus): mindenki körönként egyszer használhatja mindegyiket -->
+      <div id="powerup-row" class="mt-2 hidden">
+        <p class="mb-1 text-center text-xs font-bold text-purple-300/80">🎮 Power-upok – körönként egyszer használhatod mindegyiket a támogatott csapatodért</p>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" data-powerup="glove" class="rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 px-1 py-2 text-[11px] font-black leading-tight text-white shadow disabled:opacity-40">🧤<br>Kesztyű<br><span class="font-bold opacity-90">5× esély</span></button>
+          <button type="button" data-powerup="fog" class="rounded-2xl bg-gradient-to-b from-slate-400 to-slate-600 px-1 py-2 text-[11px] font-black leading-tight text-white shadow disabled:opacity-40">🌫️<br>Köd<br><span class="font-bold opacity-90">pont rejtés</span></button>
+          <button type="button" data-powerup="hammer" class="rounded-2xl bg-gradient-to-b from-rose-500 to-red-700 px-1 py-2 text-[11px] font-black leading-tight text-white shadow disabled:opacity-40">🔨<br>Kalapács<br><span class="font-bold opacity-90">−10 pont</span></button>
+          <button type="button" data-powerup="time" class="rounded-2xl bg-gradient-to-b from-sky-400 to-blue-600 px-1 py-2 text-[11px] font-black leading-tight text-white shadow disabled:opacity-40">⏰<br>Időnyújtó<br><span class="font-bold opacity-90">+30 mp</span></button>
+        </div>
+        <p id="powerup-status" class="mt-1 hidden text-center text-sm font-black text-amber-300"></p>
+      </div>
       <div id="speed-banner" class="vybe-speed-pulse mt-2 hidden rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-4 py-1.5 text-center text-base font-black text-white shadow-[0_0_22px_rgba(249,115,22,0.9)]"></div>
       <p id="battle-result" class="mt-2 hidden text-center text-lg font-black text-yellow-300"></p>
       <p id="battle-mvp" class="mt-1 hidden text-center text-base font-black text-amber-300"></p>
@@ -128,6 +139,8 @@ export const prerender = false;
         <button id="btn-goal-toggle" type="button" class="rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-white hover:bg-amber-400">🎯 Cél kitűzése</button>
         <button id="btn-poll-toggle" type="button" class="rounded-full bg-fuchsia-600 px-4 py-1.5 text-sm font-black text-white hover:bg-fuchsia-500">📊 Szavazás indítása</button>
         <button id="btn-pin-toggle" type="button" class="rounded-full bg-purple-600 px-4 py-1.5 text-sm font-black text-white hover:bg-purple-500">📌 Üzenet rögzítése</button>
+        <button id="btn-mod-toggle" type="button" class="rounded-full bg-sky-600 px-4 py-1.5 text-sm font-black text-white hover:bg-sky-500">🛡️ Moderátorok</button>
+        <button id="btn-banned-toggle" type="button" class="rounded-full bg-red-600 px-4 py-1.5 text-sm font-black text-white hover:bg-red-500">🚫 Tiltott szavak</button>
       </div>
       <form id="goal-form" class="mt-3 hidden flex-col gap-2">
         <div class="flex flex-wrap items-center gap-2">
@@ -161,6 +174,19 @@ export const prerender = false;
           <button type="submit" class="rounded-full bg-purple-600 px-5 py-2 text-sm font-black text-white hover:bg-purple-500">📌 Rögzítés</button>
         </div>
         <p class="text-xs text-purple-300/70">Vagy koppints a 📌 gombra bármelyik komment mellett a kommentfolyamban.</p>
+      </form>
+      <div id="mod-form" class="mt-3 hidden flex-col gap-2">
+        <p class="text-sm text-purple-300/80">A moderátor törölheti a kommenteket és rögzíthet üzenetet az adás alatt. Koppints egy résztvevő nevére a kijelöléshez/visszavonáshoz.</p>
+        <div id="mod-participants" class="flex flex-wrap gap-2"></div>
+        <p id="mod-list" class="text-sm font-bold text-sky-200"></p>
+      </div>
+      <form id="banned-form" class="mt-3 hidden flex-col gap-2">
+        <p class="text-sm text-purple-300/80">A tiltott szavakat a rendszer automatikusan kicsillagozza a kommentekben. Alapból is van szűrő, ide saját szavakat adhatsz hozzá vesszővel elválasztva.</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="banned-words" type="text" maxlength="300" placeholder="Pl. csúnya, szó, kifejezés" class="min-w-0 flex-1 rounded-full border border-purple-500/50 bg-purple-900 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+          <button type="submit" class="rounded-full bg-red-600 px-5 py-2 text-sm font-black text-white hover:bg-red-500">🚫 Szűrő frissítése</button>
+        </div>
+        <p id="banned-list" class="text-sm font-bold text-red-200"></p>
       </form>
     </div>
 
@@ -250,6 +276,27 @@ export const prerender = false;
       </div>
     </div>
   </div>
+
+  <!-- Ütemezett élő: meghirdetett adások emlékeztetővel -->
+  <section class="mb-8 rounded-2xl border border-sky-500/50 bg-purple-900/40 p-4">
+    <h2 class="mb-1 text-2xl font-black text-sky-300">📅 Ütemezett élő</h2>
+    <p class="mb-3 text-sm text-purple-300/70">Hirdesd meg előre az élő adásodat vagy párbajodat. Aki „Emlékeztess” gombot nyom, értesítést kap, amint elindulsz.</p>
+    <form id="schedule-form" class="mb-4 flex flex-col gap-2">
+      <div class="flex flex-wrap gap-2">
+        <input id="schedule-title" type="text" maxlength="80" placeholder="Cím (pl. Esti párbaj a barátnőmmel ⚔️)" class="min-w-0 flex-1 basis-56 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100 placeholder:text-purple-300/50" />
+        <input id="schedule-when" type="datetime-local" class="rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-sm text-purple-100" />
+        <select id="schedule-kind" class="rounded-full border border-purple-500/50 bg-purple-950/60 px-3 py-2 text-sm font-bold text-purple-100">
+          <option value="live">📡 Élő adás</option>
+          <option value="battle">⚔️ Párbaj</option>
+        </select>
+        <button type="submit" class="rounded-full bg-sky-600 px-5 py-2 text-sm font-black text-white hover:bg-sky-500">📅 Meghirdetem</button>
+      </div>
+      <p id="schedule-msg" class="hidden text-sm font-bold"></p>
+    </form>
+    <div id="schedule-list" class="flex flex-col gap-3">
+      <p class="text-purple-300/70">Betöltés…</p>
+    </div>
+  </section>
 
   <h2 class="mb-3 text-2xl font-black text-purple-200">Most élőben</h2>
   <div id="live-list" class="space-y-3">
@@ -367,7 +414,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
-  import { initBattleInviteList, notifyBattleInvite, notifyFollowersLive, recordBattleResult } from "../utils/community-client";
+  import { claimScheduledReminders, initBattleInviteList, initScheduledLives, notifyBattleInvite, notifyFollowersLive, recordBattleResult } from "../utils/community-client";
   import { Capacitor } from "@capacitor/core";
   import { NativeBiometric } from "@capgo/capacitor-native-biometric";
 
@@ -463,6 +510,17 @@ export const prerender = false;
   let goalFollowerTimer: number | undefined;
   let livePoll: LivePoll | null = null;
   let pinnedChat: PinnedChat | null = null;
+  // Power-upok, moderátorok, tiltott szavak állapota.
+  let roomName = "";
+  let hostIdentity = "";
+  let battleEndsAt = 0;
+  const usedPowerups = new Set<string>();
+  const gloveUntil = new Map<string, number>(); // csapat identity -> lejárat (ms)
+  const fogUntil = new Map<string, number>(); // elrejtett csapat identity -> lejárat
+  let fogTimer: number | undefined;
+  const moderators = new Set<string>(); // LiveKit identity-k
+  const DEFAULT_BANNED_WORDS = ["kurva", "fasz", "picsa", "geci", "rohadt", "szar", "baszd", "buzi", "nigger", "ciganyozas"];
+  let bannedWords: string[] = [...DEFAULT_BANNED_WORDS];
 
 
   // Különleges ajándék-katalógus. A pontok játékpontok: nem pénz és nem token,
@@ -1131,11 +1189,117 @@ export const prerender = false;
     row.classList.remove("hidden");
   }
 
+  // Rajongói jelvény: az adásban küldött pontok alapján szint jár a név
+  // mellé a kommentekben (mint TikTokon a fan club jelvény).
+  function fanBadge(senderId: string): string {
+    if (!senderId) return "";
+    const points = gifters.get(senderId)?.points ?? 0;
+    if (points >= 500) return `<span title="Rajongó 4. szint – ${points} pontot küldött ebben az adásban" style="border-radius:9999px;background:linear-gradient(90deg,#f59e0b,#f43f5e);padding:1px 7px;font-size:11px;font-weight:900;color:#fff">👑 Rajongó Lv4</span> `;
+    if (points >= 200) return `<span title="Rajongó 3. szint – ${points} pontot küldött ebben az adásban" style="border-radius:9999px;background:linear-gradient(90deg,#06b6d4,#8b5cf6);padding:1px 7px;font-size:11px;font-weight:900;color:#fff">💎 Rajongó Lv3</span> `;
+    if (points >= 50) return `<span title="Rajongó 2. szint – ${points} pontot küldött ebben az adásban" style="border-radius:9999px;background:rgba(217,70,239,0.75);padding:1px 7px;font-size:11px;font-weight:900;color:#fff">🌟 Rajongó Lv2</span> `;
+    if (points >= 10) return `<span title="Rajongó 1. szint – ${points} pontot küldött ebben az adásban" style="border-radius:9999px;background:rgba(124,58,237,0.8);padding:1px 7px;font-size:11px;font-weight:900;color:#fff">⭐ Rajongó</span> `;
+    return "";
+  }
+
+  function normalizeWord(text: string): string {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  // Tiltott szavak automatikus kicsillagozása a kommentekben.
+  function censorText(text: string): string {
+    let out = text;
+    for (const word of bannedWords) {
+      const clean = normalizeWord(word).replace(/[^a-z0-9]/g, "");
+      if (clean.length < 3) continue;
+      out = out.replace(/[\p{L}\p{N}]+/gu, (token) =>
+        normalizeWord(token).includes(clean) ? "*".repeat(Math.min(token.length, 8)) : token,
+      );
+    }
+    return out;
+  }
+  function containsBannedWord(text: string): boolean {
+    return censorText(text) !== text;
+  }
+  function isModerator(): boolean {
+    return isHost || moderators.has(myIdentity);
+  }
+  function canModerate(identity: string): boolean {
+    return identity === hostIdentity || moderators.has(identity);
+  }
+  function renderModerators() {
+    const listEl2 = document.getElementById("mod-list");
+    if (listEl2) {
+      listEl2.textContent = moderators.size
+        ? `🛡️ Moderátorok: ${[...moderators].map((id) => "@" + id).join(", ")}`
+        : "Még nincs kijelölt moderátor ebben az adásban.";
+    }
+    const box = document.getElementById("mod-participants");
+    if (box && room) {
+      const people: { identity: string; name: string }[] = [
+        { identity: myIdentity, name: `${myName} (te)` },
+      ];
+      room.remoteParticipants.forEach((participant: any) => {
+        people.push({ identity: participant.identity, name: participant.name || participant.identity });
+      });
+      box.innerHTML = "";
+      for (const person of people) {
+        if (person.identity === hostIdentity) continue;
+        const active = moderators.has(person.identity);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className =
+          "rounded-full px-3 py-1.5 text-sm font-bold " +
+          (active ? "bg-sky-600 text-white" : "border border-sky-400/60 text-sky-100 hover:bg-sky-600/30");
+        btn.textContent = `${active ? "🛡️" : "＋"} ${person.name}`;
+        btn.onclick = () => {
+          if (!isHost) return;
+          if (moderators.has(person.identity)) moderators.delete(person.identity);
+          else moderators.add(person.identity);
+          sendData({ type: "moderators", moderators: [...moderators] });
+          renderModerators();
+          addSystemChat(
+            moderators.has(person.identity)
+              ? `🛡️ ${person.name} mostantól moderátor ebben az adásban!`
+              : `🛡️ ${person.name} már nem moderátor.`,
+          );
+        };
+        box.appendChild(btn);
+      }
+      if (box.children.length === 0) {
+        box.innerHTML = '<p class="text-sm text-purple-300/70">Még nincs résztvevő, akit kijelölhetnél – amint csatlakozik valaki, itt megjelenik.</p>';
+      }
+    }
+    const bannedEl = document.getElementById("banned-list");
+    if (bannedEl) {
+      const custom = bannedWords.filter((w) => !DEFAULT_BANNED_WORDS.includes(w));
+      bannedEl.textContent = custom.length
+        ? `🚫 Saját tiltott szavak: ${custom.join(", ")} (az alapszűrő ezen felül is működik)`
+        : "Csak az alapszűrő működik – adj hozzá saját szavakat fent.";
+    }
+  }
+  function applyModerators(list: unknown) {
+    moderators.clear();
+    if (Array.isArray(list)) {
+      for (const id of list.slice(0, 20)) {
+        const clean = String(id).slice(0, 80);
+        if (clean) moderators.add(clean);
+      }
+    }
+    renderModerators();
+  }
+  function applyBannedWords(list: unknown) {
+    const custom = Array.isArray(list)
+      ? list.map((w) => String(w).trim().toLowerCase().slice(0, 40)).filter((w) => w.length >= 3).slice(0, 50)
+      : [];
+    bannedWords = [...new Set([...DEFAULT_BANNED_WORDS, ...custom])];
+    renderModerators();
+  }
+
   // TikTok-szerű kommentbuborék a videók fölött: áttetsző sötét háttér,
   // színes név, legújabb alul, automatikus görgetés. Párbajban a
   // buborék színe és jelzése mutatja, melyik csapatnak szól a komment
   // (bal = lila 🟣, jobb = rózsaszín 🔴).
-  function addChat(name: string, text: string, teamId = "", teamName = "") {
+  function addChat(name: string, text: string, teamId = "", teamName = "", senderId = "", msgId = "") {
+    text = censorText(text);
     const side = isBattle ? chatTeamSide(teamId) : "";
     const p = document.createElement("p");
     p.className =
@@ -1148,8 +1312,13 @@ export const prerender = false;
     const badge = side
       ? `<span style="font-size:11px;font-weight:800;color:${side === "a" ? "#c4b5fd" : "#fda4af"}">${side === "a" ? "🟣" : "🔴"} ${escapeHtml(teamName || publisherNames.get(teamId) || "")} csapata</span><br>`
       : "";
-    p.innerHTML = `${badge}<span class="font-bold text-fuchsia-300">${escapeHtml(name)}</span> ${escapeHtml(text)}`;
-    if (isHost) {
+    if (msgId) p.dataset.msgId = msgId;
+    if (senderId) p.dataset.senderId = senderId;
+    const modBadge = senderId && moderators.has(senderId)
+      ? `<span title="Moderátor" style="border-radius:9999px;background:rgba(2,132,199,0.85);padding:1px 7px;font-size:11px;font-weight:900;color:#fff">🛡️ Mod</span> `
+      : "";
+    p.innerHTML = `${badge}${fanBadge(senderId)}${modBadge}<span class="font-bold text-fuchsia-300">${escapeHtml(name)}</span> ${escapeHtml(text)}`;
+    if (isModerator()) {
       const pinBtn = document.createElement("button");
       pinBtn.type = "button";
       pinBtn.textContent = "📌";
@@ -1158,6 +1327,20 @@ export const prerender = false;
       pinBtn.style.cssText = "pointer-events:auto;margin-left:6px;border-radius:9999px;background:rgba(255,255,255,0.15);padding:1px 7px;font-size:12px";
       pinBtn.addEventListener("click", () => setPin({ name, text }));
       p.appendChild(pinBtn);
+      if (msgId) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.textContent = "🗑️";
+        delBtn.title = "Komment törlése (moderátor)";
+        delBtn.setAttribute("aria-label", "Komment törlése");
+        delBtn.style.cssText = "pointer-events:auto;margin-left:4px;border-radius:9999px;background:rgba(220,38,38,0.35);padding:1px 7px;font-size:12px";
+        delBtn.addEventListener("click", () => {
+          p.remove();
+          sendData({ type: "chat-delete", msgId });
+          addSystemChat("🗑️ Egy kommentet törölt a moderátor.");
+        });
+        p.appendChild(delBtn);
+      }
     }
     chatEl.appendChild(p);
     while (chatEl.children.length > 80) chatEl.firstElementChild?.remove();
@@ -1324,7 +1507,7 @@ export const prerender = false;
       return;
     }
     text.innerHTML = `<span class="font-bold text-amber-300">${escapeHtml(pinnedChat.name)}</span> ${escapeHtml(pinnedChat.text)}`;
-    unpin.classList.toggle("hidden", !isHost);
+    unpin.classList.toggle("hidden", !isModerator());
     bar.classList.remove("hidden");
     bar.classList.add("flex");
   }
@@ -1335,7 +1518,7 @@ export const prerender = false;
   }
 
   function setPin(pin: PinnedChat | null) {
-    if (!isHost) return;
+    if (!isModerator()) return;
     applyPin(pin);
     sendData({ type: "pin", pin });
     if (pin) addSystemChat(`📌 Rögzített üzenet: ${pin.text}`);
@@ -1345,6 +1528,7 @@ export const prerender = false;
     const tools = document.getElementById("host-tools");
     if (!tools) return;
     tools.classList.toggle("hidden", !(isHost && room));
+    if (isHost && room) renderModerators();
   }
 
   // Későn csatlakozónak is elküldjük az aktuális célt/szavazást/rögzítést.
@@ -1356,6 +1540,10 @@ export const prerender = false;
       followerCount: goalFollowerCount,
       poll: livePoll,
       pin: pinnedChat,
+      moderators: [...moderators],
+      bannedWords: bannedWords.filter((w) => !DEFAULT_BANNED_WORDS.includes(w)),
+      glove: Object.fromEntries(gloveUntil),
+      fog: Object.fromEntries(fogUntil),
     });
   }
 
@@ -1488,7 +1676,9 @@ export const prerender = false;
   ) {
     document.getElementById(`score-name-${side}`)!.textContent = name;
     const scoreEl = document.getElementById(`score-${side}`)!;
-    scoreEl.textContent = String(score);
+    const fogged = id ? (fogUntil.get(id) ?? 0) > Date.now() : false;
+    scoreEl.textContent = fogged ? "🌫️" : String(score);
+    if (fogged) isLeader = false;
     if (score > prevScore) {
       scoreEl.classList.remove("vybe-score-pop");
       void (scoreEl as HTMLElement).offsetWidth;
@@ -1528,12 +1718,109 @@ export const prerender = false;
     // 0–0-nál fele-fele; egyébként a vesztő oldalnak is marad egy kis sáv,
     // hogy a profilképe/oldala ne tűnjön el teljesen.
     const total = sa + sb;
-    const pctA = total === 0 ? 50 : Math.min(94, Math.max(6, (sa / total) * 100));
+    const anyFog = [...fogUntil.values()].some((until) => until > Date.now());
+    const pctA = anyFog ? 50 : total === 0 ? 50 : Math.min(94, Math.max(6, (sa / total) * 100));
     document.getElementById("battle-fill-a")!.style.width = `${pctA}%`;
     refreshGiftPanel();
     refreshChatTeamChips();
     updateLikeButton();
+    updatePowerupButtons();
     renderGoal();
+  }
+
+  // ---------- Power-upok (kesztyű, köd, kalapács, időnyújtó) ----------
+  function updatePowerupButtons() {
+    const row = document.getElementById("powerup-row");
+    if (!row) return;
+    const show = isBattle && battlePhase === "running";
+    row.classList.toggle("hidden", !show);
+    row.querySelectorAll<HTMLButtonElement>("[data-powerup]").forEach((btn) => {
+      btn.disabled = usedPowerups.has(btn.dataset.powerup ?? "");
+    });
+    const status = document.getElementById("powerup-status");
+    if (status) {
+      const now = Date.now();
+      const parts: string[] = [];
+      for (const [teamId, until] of gloveUntil) {
+        if (until > now) parts.push(`🧤 Kesztyű aktív ${publisherNames.get(teamId) ?? ""} csapatánál (${Math.ceil((until - now) / 1000)} mp)`);
+      }
+      for (const [teamId, until] of fogUntil) {
+        if (until > now) parts.push(`🌫️ Köd ${publisherNames.get(teamId) ?? ""} pontján (${Math.ceil((until - now) / 1000)} mp)`);
+      }
+      status.textContent = parts.join(" · ");
+      status.classList.toggle("hidden", parts.length === 0);
+    }
+  }
+  function scheduleFogRefresh() {
+    window.clearTimeout(fogTimer);
+    const now = Date.now();
+    const next = Math.min(
+      ...[...fogUntil.values(), ...gloveUntil.values()].filter((until) => until > now),
+      now + 1000,
+    );
+    fogTimer = window.setTimeout(() => {
+      refreshBattleBar();
+      if ([...fogUntil.values(), ...gloveUntil.values()].some((until) => until > Date.now())) {
+        scheduleFogRefresh();
+      }
+    }, Math.max(250, Math.min(1000, next - now + 50)));
+  }
+  function applyPowerup(kind: string, teamId: string, fromName: string, until = 0) {
+    const teamName = publisherNames.get(teamId) ?? teamId;
+    const ids = [...publisherNames.keys()];
+    const opponentId = ids.find((id) => id !== teamId) ?? "";
+    const opponentName = publisherNames.get(opponentId) ?? "az ellenfél";
+    if (kind === "glove") {
+      gloveUntil.set(teamId, until || Date.now() + 30000);
+      addSystemChat(`🧤 ${fromName} kesztyűt dobott ${teamName} csapatának! A következő ajándék 50% eséllyel 5× pontot ér!`);
+    } else if (kind === "fog") {
+      fogUntil.set(opponentId, until || Date.now() + 15000);
+      addSystemChat(`🌫️ ${fromName} ködöt fújt ${opponentName} pontjára – 15 másodpercig nem látszik az állás!`);
+    } else if (kind === "hammer") {
+      if (opponentId) scores.set(opponentId, Math.max(0, (scores.get(opponentId) ?? 0) - 10));
+      addSystemChat(`🔨 ${fromName} kalapáccsal lecsapott ${opponentName} pontjára: −10 pont!`);
+    } else if (kind === "time") {
+      addSystemChat(`⏰ ${fromName} időnyújtót használt: +30 másodperc a párbajhoz!`);
+    }
+    scheduleFogRefresh();
+    refreshBattleBar();
+  }
+  function usePowerup(kind: string) {
+    if (!room || !isBattle) return;
+    if (battlePhase !== "running") {
+      showMsg("🎮 Power-upot a futó párbaj alatt használhatsz – indítsátok el a 3 perces időzítőt!");
+      return;
+    }
+    if (usedPowerups.has(kind)) {
+      showMsg("Ezt a power-upot ebben a körben már használtad – körönként egyszer jár mindegyik.");
+      return;
+    }
+    syncPublishersFromRoom();
+    refreshChatTeamChips();
+    const ids = [...publisherNames.keys()];
+    const teamId = chatTeamId && publisherNames.has(chatTeamId) ? chatTeamId : ids[0] ?? "";
+    if (ids.length < 2 || !teamId) {
+      showMsg("⏳ Power-uphoz mindkét párbajozónak bent kell lennie.");
+      return;
+    }
+    usedPowerups.add(kind);
+    const until = kind === "glove" ? Date.now() + 30000 : kind === "fog" ? Date.now() + 15000 : 0;
+    if (kind === "time") {
+      // Az időt a házigazda hosszabbítja meg, hogy mindenkinél ugyanaz legyen.
+      if (isHost) extendBattleTime();
+      else sendData({ type: "powerup", kind, teamId, fromName: myName, until });
+      applyPowerup(kind, teamId, myName, until);
+    } else {
+      sendData({ type: "powerup", kind, teamId, fromName: myName, until });
+      applyPowerup(kind, teamId, myName, until);
+    }
+    updatePowerupButtons();
+  }
+  function extendBattleTime() {
+    if (!isHost || battlePhase !== "running" || !battleEndsAt) return;
+    battleEndsAt += 30000;
+    sendData({ type: "timer", endsAt: battleEndsAt, extend: true });
+    startTimer(battleEndsAt, true);
   }
 
   // ---------- TikTok-csomag segédfüggvények ----------
@@ -1695,6 +1982,10 @@ export const prerender = false;
     speedEndAnnounced = false;
     rematchRequestedByMe = false;
     rematchRequestFrom = "";
+    usedPowerups.clear();
+    gloveUntil.clear();
+    fogUntil.clear();
+    battleEndsAt = 0;
     document.getElementById("battle-result")?.classList.add("hidden");
     document.getElementById("battle-mvp")?.classList.add("hidden");
     document.getElementById("rematch-row")?.classList.add("hidden");
@@ -1829,7 +2120,20 @@ export const prerender = false;
     comboLastAt = now;
     const comboBonusPct = Math.min(comboCount - 1, 10) * 10;
     const multiplier = isBattle ? speedMultiplier() : 1;
-    const effectivePoints = Math.round(gift.points * multiplier * (1 + comboBonusPct / 100));
+    // Kesztyű power-up: ha aktív a célpont csapatánál, a következő ajándék
+    // 50% eséllyel 5× pontot ér, és a kesztyű elhasználódik.
+    let gloveMultiplier = 1;
+    if (isBattle && (gloveUntil.get(targetId) ?? 0) > Date.now()) {
+      gloveUntil.delete(targetId);
+      gloveMultiplier = Math.random() < 0.5 ? 5 : 1;
+      sendData({ type: "powerup", kind: "glove-used", teamId: targetId, fromName: myName, gloveMultiplier });
+      addSystemChat(
+        gloveMultiplier === 5
+          ? `🧤 A kesztyű bejött! ${gift.name} 5× pontot ér ${targetName} csapatának!`
+          : `🧤 A kesztyű most nem jött be – ${gift.name} normál pontot ér.`,
+      );
+    }
+    const effectivePoints = Math.round(gift.points * multiplier * gloveMultiplier * (1 + comboBonusPct / 100));
     if (gift.kind === "mem") recordTroll(targetId, targetName);
     recordGifter(myIdentity, myName, effectivePoints);
     recordSupporter(myIdentity, myName, targetId, effectivePoints);
@@ -1840,6 +2144,7 @@ export const prerender = false;
       points: effectivePoints,
       basePoints: gift.points,
       multiplier,
+      gloveMultiplier,
       combo: comboCount,
       comboBonusPct,
       targetId,
@@ -1870,7 +2175,7 @@ export const prerender = false;
       });
     }
     showGiftAnimation(myName, myAvatar, effectivePoints, targetName, selfie, gift.icon, gift.name, targetId);
-    const extras = `${multiplier > 1 ? " ⚡2× SPEED" : ""}${comboCount >= 2 ? ` 🔥Combo ×${comboCount}` : ""}`;
+    const extras = `${multiplier > 1 ? " ⚡2× SPEED" : ""}${gloveMultiplier > 1 ? " 🧤5× KESZTYŰ" : ""}${comboCount >= 2 ? ` 🔥Combo ×${comboCount}` : ""}`;
     addSystemChat(`🎁 ${myName} ${gift.icon} ${gift.name} ajándékot küldött ${targetName} részére (+${effectivePoints}${extras})`);
     if (comboCount >= 2) showComboBanner(myName, comboCount, comboBonusPct);
     lastGiftSent = gift;
@@ -2090,7 +2395,8 @@ export const prerender = false;
     }
   }
 
-  function startTimer(endsAt: number) {
+  function startTimer(endsAt: number, preserveSpeed = false) {
+    battleEndsAt = endsAt;
     const timerEl = document.getElementById("battle-timer")!;
     const resultEl = document.getElementById("battle-result")!;
     resultEl.classList.add("hidden");
@@ -2103,11 +2409,13 @@ export const prerender = false;
     // Speed challenge: a 3 perces kör közepén, az 1. perc után indul
     // 30 másodpercre, amikor minden ajándék 2× pontot ér. Az ablakot
     // mindenki ugyanabból a körvég-időből számolja, így szinkronban van.
-    speedStartAt = endsAt - 120000;
-    speedEndAt = speedStartAt + 30000;
-    const now0 = Date.now();
-    speedStartAnnounced = now0 >= speedEndAt;
-    speedEndAnnounced = now0 >= speedEndAt;
+    if (!preserveSpeed || !speedStartAt) {
+      speedStartAt = endsAt - 120000;
+      speedEndAt = speedStartAt + 30000;
+      const now0 = Date.now();
+      speedStartAnnounced = now0 >= speedEndAt;
+      speedEndAnnounced = now0 >= speedEndAt;
+    }
     window.clearInterval(timerInterval);
     const tick = () => {
       const now = Date.now();
@@ -2124,6 +2432,7 @@ export const prerender = false;
         refreshGiftPanel();
       }
       updateSpeedBanner();
+      updatePowerupButtons();
       if (left <= 0) {
         window.clearInterval(timerInterval);
         if (isHost) {
@@ -2206,6 +2515,10 @@ export const prerender = false;
       myAvatar = "";
     }
     isBattle = info.room.startsWith("parbaj-");
+    roomName = info.room;
+    hostIdentity = isBattle
+      ? info.room.slice("parbaj-".length).split("--")[0]
+      : info.room.replace(/^vybe-/, "");
     isHost = info.publish && (body.battle === true || !body.room);
     publishing = info.publish === true;
     scores.clear();
@@ -2236,6 +2549,12 @@ export const prerender = false;
     window.clearInterval(goalFollowerTimer);
     livePoll = null;
     pinnedChat = null;
+    usedPowerups.clear();
+    gloveUntil.clear();
+    fogUntil.clear();
+    moderators.clear();
+    bannedWords = [...DEFAULT_BANNED_WORDS];
+    battleEndsAt = 0;
     renderGoal();
     renderPoll();
     renderPin();
@@ -2295,6 +2614,7 @@ export const prerender = false;
         refreshBattleBar();
         refreshGiftPanel();
         addSystemChat(`👋 ${participant.name || participant.identity} csatlakozott`);
+        renderModerators();
         window.setTimeout(broadcastLiveState, 800);
         void ensureCamera();
       })
@@ -2309,12 +2629,51 @@ export const prerender = false;
         updateViewerCount();
         refreshBattleBar();
         refreshGiftPanel();
+        renderModerators();
       })
       .on(LK.RoomEvent.DataReceived, (payload: Uint8Array, participant: any) => {
         try {
           const data = JSON.parse(new TextDecoder().decode(payload));
           if (data.type === "chat")
-            addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "", String(data.team ?? ""), String(data.teamName ?? ""));
+            addChat(
+              data.name ?? participant?.name ?? "Néző",
+              String(data.text ?? "").slice(0, 200),
+              String(data.team ?? ""),
+              String(data.teamName ?? ""),
+              String(participant?.identity ?? data.senderId ?? ""),
+              String(data.msgId ?? "").slice(0, 60),
+            );
+          if (data.type === "chat-delete" && canModerate(String(participant?.identity ?? ""))) {
+            const target = chatEl.querySelector(`[data-msg-id="${CSS.escape(String(data.msgId ?? ""))}"]`);
+            if (target) {
+              target.remove();
+              addSystemChat("🗑️ Egy kommentet törölt a moderátor.");
+            }
+          }
+          if (data.type === "powerup" && isBattle) {
+            const kind = String(data.kind ?? "");
+            const teamId = String(data.teamId ?? "");
+            const fromName = String(data.fromName ?? participant?.name ?? "Valaki");
+            if (kind === "glove-used") {
+              gloveUntil.delete(teamId);
+              addSystemChat(
+                Number(data.gloveMultiplier) === 5
+                  ? `🧤 A kesztyű bejött ${publisherNames.get(teamId) ?? ""} csapatánál: 5× pont!`
+                  : `🧤 A kesztyű most nem jött be ${publisherNames.get(teamId) ?? ""} csapatánál.`,
+              );
+              refreshBattleBar();
+            } else if (["glove", "fog", "hammer", "time"].includes(kind) && publisherNames.has(teamId)) {
+              if (kind === "time" && isHost) extendBattleTime();
+              applyPowerup(kind, teamId, fromName, Number(data.until) || 0);
+            }
+          }
+          if (data.type === "moderators" && String(participant?.identity ?? "") === hostIdentity) {
+            applyModerators(data.moderators);
+            addSystemChat("🛡️ Frissült a moderátorok listája.");
+          }
+          if (data.type === "banned-words" && String(participant?.identity ?? "") === hostIdentity) {
+            applyBannedWords(data.bannedWords);
+          }
           const showReceivedGift = () => {
             if (!data.gift || typeof data.gift !== "object") return;
             const rawSelfie = typeof data.gift.selfie === "string" ? data.gift.selfie : "";
@@ -2322,7 +2681,7 @@ export const prerender = false;
               rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
                 ? rawSelfie
                 : "";
-            const recvExtras = `${Number(data.gift.multiplier) > 1 ? " ⚡2× SPEED" : ""}${Number(data.gift.combo) >= 2 ? ` 🔥Combo ×${Number(data.gift.combo)}` : ""}`;
+            const recvExtras = `${Number(data.gift.multiplier) > 1 ? " ⚡2× SPEED" : ""}${Number(data.gift.gloveMultiplier) > 1 ? " 🧤5× KESZTYŰ" : ""}${Number(data.gift.combo) >= 2 ? ` 🔥Combo ×${Number(data.gift.combo)}` : ""}`;
             addSystemChat(
               `🎁 ${String(data.gift.senderName ?? participant?.name ?? "Valaki")} ${String(data.gift.giftIcon ?? "")} ${String(data.gift.giftName ?? "ajándékot")} küldött ${String(data.gift.targetName ?? "")} részére (+${Number(data.gift.points) || 0}${recvExtras})`,
             );
@@ -2435,7 +2794,7 @@ export const prerender = false;
               renderPoll();
             }
           }
-          if (data.type === "pin") {
+          if (data.type === "pin" && canModerate(String(participant?.identity ?? ""))) {
             applyPin(sanitizePin(data.pin));
           }
           if (data.type === "live-state") {
@@ -2451,6 +2810,22 @@ export const prerender = false;
               applyPoll(null);
             }
             applyPin(sanitizePin(data.pin));
+            if (String(participant?.identity ?? "") === hostIdentity) {
+              applyModerators(data.moderators);
+              applyBannedWords(data.bannedWords);
+            }
+            if (data.glove && typeof data.glove === "object") {
+              for (const [k, v] of Object.entries(data.glove)) {
+                if (Number(v) > Date.now()) gloveUntil.set(k, Number(v));
+              }
+            }
+            if (data.fog && typeof data.fog === "object") {
+              for (const [k, v] of Object.entries(data.fog)) {
+                if (Number(v) > Date.now()) fogUntil.set(k, Number(v));
+              }
+            }
+            scheduleFogRefresh();
+            refreshBattleBar();
           }
           if (data.type === "timer" && typeof data.endsAt === "number") {
             if (data.reset) {
@@ -2458,7 +2833,7 @@ export const prerender = false;
               resetRoundState();
               addSystemChat(`🔄 Visszavágó indul – ${battleRound}. kör! Sok sikert mindkét félnek!`);
             }
-            startTimer(data.endsAt);
+            startTimer(data.endsAt, data.extend === true);
           }
         } catch {}
       })
@@ -2540,7 +2915,12 @@ export const prerender = false;
       } catch {}
       try {
         await room.localParticipant.setCameraEnabled(true);
-        if (!invite) void notifyFollowersLive(isBattle ? "battle" : "live");
+        if (!invite) {
+          void (async () => {
+            const reminderIds = await claimScheduledReminders().catch(() => [] as string[]);
+            await notifyFollowersLive(isBattle ? "battle" : "live", reminderIds);
+          })();
+        }
         const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
         if (pub?.track) attachVideo(pub.track, myIdentity, `${myName} (te)`, true);
       } catch {
@@ -2581,6 +2961,11 @@ export const prerender = false;
     liveGoal = null;
     livePoll = null;
     pinnedChat = null;
+    usedPowerups.clear();
+    gloveUntil.clear();
+    fogUntil.clear();
+    moderators.clear();
+    battleEndsAt = 0;
     window.clearInterval(goalFollowerTimer);
     renderGoal();
     renderPoll();
@@ -2676,7 +3061,7 @@ export const prerender = false;
 
   // Házigazda eszközök: cél, szavazás, rögzítés űrlapjai.
   const toggleHostForm = (id: string) => {
-    for (const formId of ["goal-form", "poll-form", "pin-form"]) {
+    for (const formId of ["goal-form", "poll-form", "pin-form", "mod-form", "banned-form"]) {
       const form = document.getElementById(formId);
       if (!form) continue;
       const show = formId === id && form.classList.contains("hidden");
@@ -2687,6 +3072,27 @@ export const prerender = false;
   document.getElementById("btn-goal-toggle")!.addEventListener("click", () => toggleHostForm("goal-form"));
   document.getElementById("btn-poll-toggle")!.addEventListener("click", () => toggleHostForm("poll-form"));
   document.getElementById("btn-pin-toggle")!.addEventListener("click", () => toggleHostForm("pin-form"));
+  document.getElementById("btn-mod-toggle")!.addEventListener("click", () => {
+    toggleHostForm("mod-form");
+    renderModerators();
+  });
+  document.getElementById("btn-banned-toggle")!.addEventListener("click", () => {
+    toggleHostForm("banned-form");
+    renderModerators();
+  });
+  document.getElementById("banned-form")!.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!isHost) return;
+    const input = document.getElementById("banned-words") as HTMLInputElement;
+    const custom = input.value.split(",").map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 3);
+    applyBannedWords(custom);
+    sendData({ type: "banned-words", bannedWords: custom });
+    addSystemChat("🚫 Frissült a tiltott szavak szűrője.");
+    toggleHostForm("");
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-powerup]").forEach((btn) => {
+    btn.addEventListener("click", () => usePowerup(btn.dataset.powerup ?? ""));
+  });
   document.getElementById("goal-form")!.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!isHost || !room) return;
@@ -2787,10 +3193,15 @@ export const prerender = false;
     const input = document.getElementById("chat-input") as HTMLInputElement;
     const text = input.value.trim();
     if (!text || !room) return;
+    if (containsBannedWord(text)) {
+      showMsg("🚫 A kommented tiltott szót tartalmaz, ezért nem küldtük el. Írd át kérlek!");
+      return;
+    }
     const teamId = isBattle ? chatTeamId : "";
     const teamName = teamId ? publisherNames.get(teamId) ?? "" : "";
-    sendData({ type: "chat", name: myName, text, team: teamId, teamName });
-    addChat(myName, text, teamId, teamName);
+    const msgId = `${myIdentity}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    sendData({ type: "chat", name: myName, text, team: teamId, teamName, senderId: myIdentity, msgId });
+    addChat(myName, text, teamId, teamName, myIdentity, msgId);
     input.value = "";
     input.focus();
   });
@@ -2840,6 +3251,12 @@ export const prerender = false;
   }, 15000);
 
   initBattleInviteList();
+  initScheduledLives((kind, title) => {
+    void join(
+      kind === "battle" ? { publish: true, battle: true } : { publish: true },
+      kind === "battle" ? `⚔️ Párbaj – ${title}` : `📡 Élő adás – ${title}`,
+    );
+  });
 
   // Egy koppintásos párbajmeghívó (profilról, követőlistáról, fenti listából):
   // /elo?inviteId=...&inviteName=... — a párbaj rögtön indul, a meghívott

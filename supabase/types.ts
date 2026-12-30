@@ -328,6 +328,42 @@ export type Database = {
         Update: { post_id?: string; user_id?: string; created_at?: string };
         Relationships: [];
       };
+      scheduled_lives: {
+        Row: {
+          id: string;
+          host_id: string;
+          title: string;
+          kind: string;
+          starts_at: string;
+          notified_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          host_id: string;
+          title: string;
+          kind?: string;
+          starts_at: string;
+          notified_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          host_id?: string;
+          title?: string;
+          kind?: string;
+          starts_at?: string;
+          notified_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      scheduled_live_reminders: {
+        Row: { scheduled_live_id: string; user_id: string; created_at: string };
+        Insert: { scheduled_live_id: string; user_id: string; created_at?: string };
+        Update: { scheduled_live_id?: string; user_id?: string; created_at?: string };
+        Relationships: [];
+      };
       post_saves: {
         Row: { post_id: string; user_id: string; created_at: string };
         Insert: { post_id: string; user_id: string; created_at?: string };

@@ -1598,12 +1598,210 @@ async function followerIds(client: SupabaseClient, userId: string): Promise<stri
 }
 
 /** Élő adás / párbaj indításakor minden követő értesítést kap (appban + push). */
-export async function notifyFollowersLive(type: 'live' | 'battle' = 'live'): Promise<void> {
+export async function notifyFollowersLive(
+  type: 'live' | 'battle' = 'live',
+  extraRecipientIds: string[] = [],
+): Promise<void> {
   const client = getSupabase()
   if (!client) return
   const userId = await currentUserId(client)
   if (!userId) return
-  await notifyMany(client, userId, await followerIds(client, userId), type)
+  const recipients = [...(await followerIds(client, userId)), ...extraRecipientIds]
+  await notifyMany(client, userId, recipients, type)
+}
+
+/**
+ * Ütemezett élő indításakor: a saját, hamarosan esedékes meghirdetett
+ * adások emlékeztető-feliratkozóit visszaadja (és megjelöli értesítettnek),
+ * hogy a követőkkel együtt, egy értesítésben kapjanak jelzést.
+ * Migráció nélkül üres listát ad, nem dob hibát.
+ */
+export async function claimScheduledReminders(): Promise<string[]> {
+  const client = getSupabase()
+  if (!client) return []
+  const userId = await currentUserId(client)
+  if (!userId) return []
+  try {
+    const soon = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
+    const { data: lives, error } = await client
+      .from('scheduled_lives')
+      .select('id')
+      .eq('host_id', userId)
+      .is('notified_at', null)
+      .lte('starts_at', soon)
+    if (error || !lives || lives.length === 0) return []
+    const liveIds = lives.map((l) => l.id)
+    const { data: reminders } = await client
+      .from('scheduled_live_reminders')
+      .select('user_id')
+      .in('scheduled_live_id', liveIds)
+    await client
+      .from('scheduled_lives')
+      .update({ notified_at: new Date().toISOString() })
+      .in('id', liveIds)
+    return (reminders ?? []).map((r) => r.user_id)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Ütemezett élő az Élő oldalon: meghirdetés időponttal, „Emlékeztess”
+ * feliratkozás, saját adás indítása/törlése. A táblákat a
+ * 20251231001000_scheduled_lives.sql migráció hozza létre; amíg az nem
+ * futott le, érthető üzenet jelenik meg hiba helyett.
+ */
+export function initScheduledLives(onStart: (kind: 'live' | 'battle', title: string) => void): void {
+  const list = el<HTMLElement>('schedule-list')
+  const form = el<HTMLFormElement>('schedule-form')
+  if (!list || !form) return
+  const msg = (text: string, ok = false): void => showMsg('schedule-msg', text, ok)
+
+  const load = async (): Promise<void> => {
+    const client = getSupabase()
+    if (!client) {
+      list.innerHTML = '<p class="text-purple-300/70">Az ütemezett élő még nincs beállítva.</p>'
+      return
+    }
+    const userId = await currentUserId(client)
+    const { data: lives, error } = await client
+      .from('scheduled_lives')
+      .select('id, host_id, title, kind, starts_at, notified_at')
+      .gte('starts_at', new Date(Date.now() - 60 * 60 * 1000).toISOString())
+      .order('starts_at', { ascending: true })
+      .limit(30)
+    if (error) {
+      list.innerHTML =
+        '<p class="text-purple-300/70">📅 Az ütemezett élő beállítása még hátravan az adatbázisban – szólj Atlasnak, és lefuttatja a migrációt.</p>'
+      return
+    }
+    if (!lives || lives.length === 0) {
+      list.innerHTML =
+        '<p class="text-purple-300/70">Még nincs meghirdetett élő adás. Hirdesd meg te az elsőt fent! 📅</p>'
+      return
+    }
+    const hostIds = [...new Set(lives.map((l) => l.host_id))]
+    const { data: hosts } = await client
+      .from('profiles')
+      .select('id, username, display_name, avatar_url')
+      .in('id', hostIds)
+    const hostMap = new Map((hosts ?? []).map((h) => [h.id, h]))
+    let myReminders = new Set<string>()
+    if (userId) {
+      const { data: reminders } = await client
+        .from('scheduled_live_reminders')
+        .select('scheduled_live_id')
+        .eq('user_id', userId)
+      myReminders = new Set((reminders ?? []).map((r) => r.scheduled_live_id))
+    }
+    list.innerHTML = ''
+    for (const live of lives) {
+      const host = hostMap.get(live.host_id)
+      const hostName = host?.display_name || host?.username || 'VYBE tag'
+      const when = new Date(live.starts_at)
+      const whenText = when.toLocaleString('hu-HU', {
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+      const mine = userId === live.host_id
+      const reminded = myReminders.has(live.id)
+      const card = document.createElement('div')
+      card.className =
+        'flex w-full max-w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/40 bg-purple-950/50 p-3'
+      card.innerHTML = `
+        <div class="min-w-0 flex-1 basis-52">
+          <p class="truncate font-bold text-purple-50">${live.kind === 'battle' ? '⚔️' : '📡'} ${escapeHtml(live.title)}</p>
+          <p class="text-sm text-purple-300/80">${escapeHtml(hostName)}${host?.username ? ` (@${escapeHtml(host.username)})` : ''} · 📅 ${escapeHtml(whenText)}</p>
+        </div>
+        <div class="flex flex-wrap gap-2"></div>`
+      const actions = card.querySelector('div:last-child') as HTMLElement
+      if (mine) {
+        const startBtn = document.createElement('button')
+        startBtn.type = 'button'
+        startBtn.className =
+          'rounded-full bg-gradient-to-r from-fuchsia-600 to-rose-500 px-4 py-2 text-sm font-black text-white hover:scale-105'
+        startBtn.textContent = live.kind === 'battle' ? '⚔️ Párbaj indítása most' : '📡 Indítás most'
+        startBtn.onclick = () => onStart(live.kind === 'battle' ? 'battle' : 'live', live.title)
+        const delBtn = document.createElement('button')
+        delBtn.type = 'button'
+        delBtn.className =
+          'rounded-full border border-red-400/70 px-4 py-2 text-sm font-bold text-red-300 hover:bg-red-600/20'
+        delBtn.textContent = 'Törlés'
+        delBtn.onclick = async () => {
+          await client.from('scheduled_lives').delete().eq('id', live.id)
+          void load()
+        }
+        actions.append(startBtn, delBtn)
+      } else {
+        const remindBtn = document.createElement('button')
+        remindBtn.type = 'button'
+        remindBtn.className = reminded
+          ? 'rounded-full bg-sky-600 px-4 py-2 text-sm font-black text-white'
+          : 'rounded-full border border-sky-400/70 px-4 py-2 text-sm font-bold text-sky-200 hover:bg-sky-600/30'
+        remindBtn.textContent = reminded ? '🔔 Emlékeztető bekapcsolva' : '🔔 Emlékeztess'
+        remindBtn.onclick = async () => {
+          if (!userId) {
+            msg('Az emlékeztetőhöz jelentkezz be a belépés oldalon.')
+            return
+          }
+          if (reminded) {
+            await client
+              .from('scheduled_live_reminders')
+              .delete()
+              .eq('scheduled_live_id', live.id)
+              .eq('user_id', userId)
+          } else {
+            const { error: insertError } = await client
+              .from('scheduled_live_reminders')
+              .insert({ scheduled_live_id: live.id, user_id: userId })
+            if (insertError) {
+              msg('Az emlékeztető beállítása nem sikerült, próbáld újra!')
+              return
+            }
+            msg('🔔 Rendben! Értesítést kapsz, amint elindul az adás.', true)
+          }
+          void load()
+        }
+        actions.appendChild(remindBtn)
+      }
+      list.appendChild(card)
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const client = getSupabase()
+    if (!client) return msg('Az ütemezett élő még nincs beállítva.')
+    const userId = await currentUserId(client)
+    if (!userId) return msg('A meghirdetéshez jelentkezz be a belépés oldalon.')
+    const title = (el<HTMLInputElement>('schedule-title')?.value ?? '').trim().slice(0, 80)
+    const whenValue = el<HTMLInputElement>('schedule-when')?.value ?? ''
+    const kind = el<HTMLSelectElement>('schedule-kind')?.value === 'battle' ? 'battle' : 'live'
+    if (!title) return msg('Adj címet a meghirdetett adásnak!')
+    const startsAt = new Date(whenValue)
+    if (!whenValue || Number.isNaN(startsAt.getTime())) return msg('Válassz időpontot az adáshoz!')
+    if (startsAt.getTime() < Date.now() - 5 * 60 * 1000)
+      return msg('Az időpont már elmúlt – válassz jövőbeli időpontot!')
+    const { error } = await client.from('scheduled_lives').insert({
+      host_id: userId,
+      title,
+      kind,
+      starts_at: startsAt.toISOString(),
+    })
+    if (error) {
+      return msg(
+        'A meghirdetés nem sikerült – lehet, hogy az adatbázis-beállítás (migráció) még hátravan. Szólj Atlasnak!',
+      )
+    }
+    msg('📅 Meghirdetve! Aki emlékeztetőt kér, értesítést kap induláskor.', true)
+    form.reset()
+    void load()
+  })
+
+  void load()
 }
 
 /** Kölcsönös követők-e egymásnak a bejelentkezett felhasználó és a tag? */

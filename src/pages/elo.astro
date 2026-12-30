@@ -88,27 +88,21 @@ export const prerender = false;
       </div>
     </div>
 
-    <div id="videos" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
-
-    <div id="gift-panel" class="mt-4 rounded-xl border border-fuchsia-500/50 bg-purple-950/70 p-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="font-black text-purple-100">🎁 Ajándékok</p>
-        <p class="text-sm font-bold text-fuchsia-300">Összes kapott pont: <span id="gift-total">0</span></p>
-      </div>
-      <div id="gift-targets" class="mt-2 hidden flex-wrap gap-2"></div>
-      <div id="gift-catalog" class="mt-3 space-y-3"></div>
-      <p id="gift-note" class="mt-2 text-xs text-purple-300/70"></p>
-      <div id="gift-top" class="mt-2 text-sm text-purple-200"></div>
-      <div id="troll-top" class="mt-2 text-sm text-lime-200"></div>
+    <div class="relative">
+      <div id="videos" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+      <!-- TikTok-szerű kommentfolyam: áttetsző buborékok a videók fölött,
+           legújabb alul, automatikusan görget, felül elhalványul. -->
+      <div id="chat-messages" class="vybe-chat-stream pointer-events-none absolute bottom-2 left-2 right-2 z-10 flex max-h-36 flex-col gap-1 overflow-y-auto text-sm sm:right-auto sm:max-h-48 sm:w-96"></div>
     </div>
 
-    <div class="tesla-card mt-4">
-      <p class="mb-2 font-bold text-purple-200">💬 Csevegés</p>
-      <div id="chat-messages" class="mb-3 max-h-56 space-y-1 overflow-y-auto text-sm"></div>
-      <form id="chat-form" class="flex gap-2">
-        <input id="chat-input" type="text" maxlength="200" placeholder="Írj üzenetet…" class="flex-1 rounded-full border border-purple-500/50 bg-purple-950/60 px-4 py-2 text-purple-100 placeholder:text-purple-300/50" />
-        <button type="submit" class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Küldés</button>
+    <!-- TikTok-szerű alsó sáv: kommentmező + küldés + ajándék gomb,
+         görgetéskor is elérhető marad (mobilon az alsó menü fölött). -->
+    <div class="sticky bottom-[76px] z-30 mt-3 flex items-center gap-2 rounded-full border border-purple-500/40 bg-purple-950/85 p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)] backdrop-blur sm:bottom-3">
+      <form id="chat-form" class="flex min-w-0 flex-1 items-center gap-2">
+        <input id="chat-input" type="text" maxlength="200" placeholder="Írj kommentet…" autocomplete="off" enterkeyhint="send" class="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-purple-50 placeholder:text-purple-200/60 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/70" />
+        <button type="submit" aria-label="Komment küldése" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg font-black text-white hover:bg-purple-500">➤</button>
       </form>
+      <button id="btn-gift-open" type="button" aria-label="Ajándékok megnyitása" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-rose-500 text-[22px] shadow-[0_0_18px_rgba(217,70,239,0.85)] transition hover:scale-105 active:scale-95">🎁</button>
     </div>
 
     <button id="btn-audio" class="mt-4 hidden rounded-full bg-fuchsia-600 px-5 py-3 text-lg font-black text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500">
@@ -121,6 +115,39 @@ export const prerender = false;
       ⏹ Kilépés az adásból
     </button>
   </section>
+
+  <!-- TikTok-szerű ajándékpanel: alulról felcsúszó lap (bottom sheet)
+       kategória fülekkel, ajándék-ráccsal és Küldés gombbal. -->
+  <div id="gift-sheet-backdrop" class="pointer-events-none fixed inset-0 z-[55] bg-black/60 opacity-0 transition-opacity duration-300"></div>
+  <div id="gift-sheet" role="dialog" aria-label="Ajándékok" class="pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto w-full max-w-2xl translate-y-full transition-transform duration-300 ease-out">
+    <div class="flex max-h-[82dvh] flex-col rounded-t-3xl border-t-2 border-fuchsia-500/60 bg-[#1E1238] shadow-[0_-12px_44px_rgba(217,70,239,0.45)]">
+      <div class="shrink-0 px-4 pt-2">
+        <div class="mx-auto mb-2 h-1.5 w-12 rounded-full bg-purple-400/50"></div>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-lg font-black text-purple-50">🎁 Ajándékok</p>
+          <button id="btn-gift-close" type="button" aria-label="Ajándékpanel bezárása" class="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-lg font-black text-purple-100 hover:bg-white/20">✕</button>
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <span class="rounded-full bg-fuchsia-600/25 px-3 py-1 font-bold text-fuchsia-200">💎 Játékpontok: ingyenes</span>
+          <span class="rounded-full bg-white/10 px-3 py-1 font-bold text-purple-200">Kapott pont összesen: <span id="gift-total">0</span></span>
+        </div>
+        <div id="gift-targets" class="mt-3 hidden flex-wrap items-center gap-2"></div>
+        <div id="gift-tabs" class="mt-3 flex gap-2 overflow-x-auto pb-1"></div>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
+        <p id="gift-kind-hint" class="mb-2 hidden text-xs text-lime-200/80"></p>
+        <div id="gift-grid" class="grid grid-cols-4 gap-2 sm:grid-cols-6"></div>
+        <p id="gift-sheet-msg" class="mt-3 hidden rounded-xl border border-fuchsia-400/50 bg-fuchsia-950/60 p-3 text-sm text-fuchsia-100"></p>
+        <p id="gift-note" class="mt-3 text-xs text-purple-300/70"></p>
+        <div id="gift-top" class="mt-3 text-sm text-purple-200"></div>
+        <div id="troll-top" class="mt-2 text-sm text-lime-200"></div>
+      </div>
+      <div class="flex shrink-0 items-center gap-3 border-t border-purple-500/40 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <p id="gift-selected" class="min-w-0 flex-1 truncate text-sm font-bold text-purple-100">Válassz ajándékot</p>
+        <button id="btn-gift-send" type="button" class="shrink-0 rounded-full bg-gradient-to-r from-fuchsia-600 to-rose-500 px-7 py-3 font-black text-white shadow-[0_0_18px_rgba(217,70,239,0.8)] transition hover:scale-105 active:scale-95">Küldés</button>
+      </div>
+    </div>
+  </div>
 
   <h2 class="mb-3 text-2xl font-black text-purple-200">Most élőben</h2>
   <div id="live-list" class="space-y-3">
@@ -177,6 +204,32 @@ export const prerender = false;
   }
   .vybe-leader-glow {
     box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.9), 0 0 16px rgba(250, 204, 21, 0.75);
+  }
+  /* TikTok-szerű kommentfolyam a videók fölött: felül elhalványul,
+     görgetősáv nélkül, az új komment beúszik. */
+  .vybe-chat-stream {
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
+    mask-image: linear-gradient(to bottom, transparent, #000 22%);
+  }
+  .vybe-chat-stream::-webkit-scrollbar {
+    display: none;
+  }
+  .vybe-chat-bubble {
+    animation: vybe-chat-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes vybe-chat-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  /* Ajándék-rács: a kiválasztott ajándék kiemelve, finoman pulzál. */
+  .vybe-gift-selected {
+    animation: vybe-gift-selected-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes vybe-gift-selected-pop {
+    0% { transform: scale(0.92); }
+    60% { transform: scale(1.05); }
+    100% { transform: scale(1); }
   }
 </style>
 
@@ -280,6 +333,10 @@ export const prerender = false;
   // Ajándékozók állása az adás alatt: küldő azonosító -> név + összes pont.
   const gifters = new Map<string, { name: string; points: number }>();
   let giftTargetId = "";
+  // TikTok-szerű ajándékpanel állapota: aktív kategória fül és a
+  // kiválasztott ajándék (a Küldés gomb ezt küldi el).
+  let activeGiftKind: Gift["kind"] = "isten";
+  let selectedGiftId: string = GIFTS[0].id;
 
   function giftTotalPoints() {
     let total = 0;
@@ -329,6 +386,13 @@ export const prerender = false;
   function showMsg(text: string) {
     msgEl.textContent = text;
     msgEl.classList.remove("hidden");
+    // Ha az ajándékpanel nyitva van, ott is látszódjon az üzenet
+    // (pl. mém ajándék szabálya), ne csak a lap tetején.
+    const sheetMsg = document.getElementById("gift-sheet-msg");
+    if (sheetMsg) {
+      sheetMsg.textContent = text;
+      sheetMsg.classList.remove("hidden");
+    }
   }
   function hideMsg() {
     msgEl.classList.add("hidden");
@@ -806,11 +870,26 @@ export const prerender = false;
     giftTimer = window.setTimeout(() => overlay.remove(), duration);
   }
 
+  // TikTok-szerű kommentbuborék a videók fölött: áttetsző sötét háttér,
+  // színes név, legújabb alul, automatikus görgetés.
   function addChat(name: string, text: string) {
     const p = document.createElement("p");
-    p.innerHTML = `<span class="font-bold text-purple-300">${escapeHtml(name)}:</span> ${escapeHtml(text)}`;
+    p.className =
+      "vybe-chat-bubble w-fit max-w-full break-words rounded-2xl bg-black/45 px-3 py-1.5 text-white shadow backdrop-blur-sm";
+    p.innerHTML = `<span class="font-bold text-fuchsia-300">${escapeHtml(name)}</span> ${escapeHtml(text)}`;
     chatEl.appendChild(p);
-    chatEl.scrollTop = chatEl.scrollHeight;
+    while (chatEl.children.length > 80) chatEl.firstElementChild?.remove();
+    chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
+  }
+  // Rendszerüzenet a kommentfolyamban (csatlakozás, ajándék), TikTok módra.
+  function addSystemChat(text: string) {
+    const p = document.createElement("p");
+    p.className =
+      "vybe-chat-bubble w-fit max-w-full break-words rounded-2xl bg-fuchsia-600/45 px-3 py-1.5 font-bold text-white shadow backdrop-blur-sm";
+    p.textContent = text;
+    chatEl.appendChild(p);
+    while (chatEl.children.length > 80) chatEl.firstElementChild?.remove();
+    chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
   }
 
   function sendData(payload: Record<string, unknown>) {
@@ -938,10 +1017,10 @@ export const prerender = false;
 
   // Ajándék küldése a kiválasztott félnek (párbajban a támogatott
   // közvetítőnek, élő adásban a házigazdának).
-  async function sendGift(gift: Gift) {
+  async function sendGift(gift: Gift): Promise<boolean> {
     if (!room) {
       showMsg("Előbb csatlakozz az élő adáshoz vagy a párbajhoz, utána küldhetsz ajándékot.");
-      return;
+      return false;
     }
     // Küldés előtt frissítjük a közvetítők listáját a szobából, hogy a
     // csatlakozó félnél is meglegyen a másik fél mint célpont.
@@ -957,11 +1036,11 @@ export const prerender = false;
           ? "Várakozás ellenfélre – ajándékot akkor küldhetsz, ha a másik fél is csatlakozott."
           : "Még nincs kinek ajándékot küldeni ebben az adásban.",
       );
-      return;
+      return false;
     }
     if (targetId === myIdentity) {
       showMsg("Saját magadnak nem küldhetsz ajándékot – a nézők küldhetnek neked.");
-      return;
+      return false;
     }
     // Mém ajándékot csak az kaphat, aki már kiérdemelte a troll
     // ranglistát (kapott már mém ajándékot). Az első mém ajándék
@@ -971,9 +1050,9 @@ export const prerender = false;
       showMsg(
         `🤣 Mém ajándékot csak az kaphat, aki már szerepel a troll ranglistán. Most ${trollNames} a kiérdemelt troll célpont – neki küldhetsz mém ajándékot.`,
       );
-      return;
+      return false;
     }
-    if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return;
+    if (gift.points >= 100 && !(await confirmBigGift(gift.points, targetName))) return false;
     // Nagy ajándéknál, a Puszinál és a Fing az arcba ajándéknál friss
     // szelfi a saját kameráról (ha van), hogy a küldő pontos arca
     // jelenjen meg; nézőként kamera nélkül marad a profilkép.
@@ -1012,8 +1091,10 @@ export const prerender = false;
       });
     }
     showGiftAnimation(myName, myAvatar, gift.points, targetName, selfie, gift.icon, gift.name, targetId);
+    addSystemChat(`🎁 ${myName} ${gift.icon} ${gift.name} ajándékot küldött ${targetName} részére (+${gift.points})`);
     refreshBattleBar();
     refreshGiftPanel();
+    return true;
   }
 
   function refreshGiftPanel() {
@@ -1063,12 +1144,12 @@ export const prerender = false;
 
     const targetsEl = document.getElementById("gift-targets")!;
     targetsEl.innerHTML = "";
-    if (isBattle && selectableIds.length > 1) {
+    if (selectableIds.length > 0) {
       targetsEl.classList.remove("hidden");
       targetsEl.classList.add("flex");
       const label = document.createElement("span");
       label.className = "text-sm font-bold text-purple-200";
-      label.textContent = "Kit támogatsz?";
+      label.textContent = isBattle ? "Kit támogatsz?" : "Kinek küldöd?";
       targetsEl.appendChild(label);
       for (const id of selectableIds) {
         const btn = document.createElement("button");
@@ -1098,50 +1179,76 @@ export const prerender = false;
         ? "Várakozás ellenfélre – ajándékot akkor küldhetsz, ha csatlakozott."
         : "A pontok játékpontok, nem pénz és nem token – vásárolni nem lehet őket.";
 
-    const catalogEl = document.getElementById("gift-catalog")!;
-    catalogEl.innerHTML = "";
-    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"], ["cuki", "💕 Cuki ajándékok"], ["mem", "🤣 Mém ajándékok"]] as const) {
-      const heading = document.createElement("p");
-      heading.className = "mb-1 text-sm font-black text-purple-100";
-      heading.textContent = label;
-      const row = document.createElement("div");
-      row.className = "flex gap-2 overflow-x-auto pb-1";
-      for (const gift of GIFTS.filter((g) => g.kind === kind)) {
-        const btn = document.createElement("button");
-        const special = gift.points >= 500;
-        btn.className =
-          "flex min-w-[92px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-3 font-bold " +
-          (special
-            ? kind === "ordog"
-              ? "border-2 border-red-400/80 bg-gradient-to-b from-red-950 to-purple-950 text-red-100 shadow-[0_0_18px_rgba(239,68,68,0.6)] hover:from-red-900"
-              : "border-2 border-yellow-300/80 bg-gradient-to-b from-indigo-900 to-purple-950 text-yellow-100 shadow-[0_0_18px_rgba(250,204,21,0.55)] hover:from-indigo-800"
-            : kind === "cuki"
-              ? "border border-pink-400/60 bg-gradient-to-b from-pink-950/80 to-purple-950 text-pink-100 shadow-[0_0_12px_rgba(244,114,182,0.35)] hover:from-pink-900/80"
-              : kind === "mem"
-                ? "border border-lime-400/60 bg-gradient-to-b from-lime-950/80 to-purple-950 text-lime-100 shadow-[0_0_12px_rgba(163,230,53,0.35)] hover:from-lime-900/80"
-                : "border border-purple-400/50 bg-purple-900/50 text-purple-100 hover:bg-purple-700/50") +
-          (iAmHost || !giftTargetId ? " opacity-50" : "");
-        // A gombok nem némán inaktívak: ha most nem küldhető ajándék,
-        // koppintásra magyar üzenet magyarázza el, miért, és közben
-        // frissül is az állapot a szobából.
-        btn.innerHTML = `<span class="text-3xl">${gift.icon}</span><span class="text-xs">${escapeHtml(gift.name)}</span><span class="text-xs text-fuchsia-300">${gift.points} pont</span>`;
-        btn.onclick = () => void sendGift(gift);
-        row.appendChild(btn);
-      }
-      const section = document.createElement("div");
-      section.appendChild(heading);
-      if (kind === "mem") {
-        const hint = document.createElement("p");
-        hint.className = "mb-1 text-xs text-lime-200/80";
-        hint.textContent =
-          trolls.size === 0
-            ? "🤣 Az első mém ajándék bárkinek küldhető – utána ő kerül fel a troll ranglistára, és csak ő kaphat mém ajándékot."
-            : `🤣 Mém ajándékot csak a troll ranglistán szereplő kaphat: ${[...trolls.values()].map((t) => t.name).join(", ")}.`;
-        section.appendChild(hint);
-      }
-      section.appendChild(row);
-      catalogEl.appendChild(section);
+    // TikTok-szerű ajándékpanel: kategória fülek felül, alatta rácsban
+    // az ajándékok (ikon, név, pontár). Koppintás = kiválasztás,
+    // a panel alján lévő Küldés gomb küldi el a kiválasztottat.
+    const tabsEl = document.getElementById("gift-tabs")!;
+    tabsEl.innerHTML = "";
+    for (const [kind, label] of [["isten", "⚡ Istenek"], ["ordog", "😈 Ördögök"], ["cuki", "💕 Cuki"], ["mem", "🤣 Mém"]] as const) {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      const active = kind === activeGiftKind;
+      tab.className =
+        "shrink-0 rounded-full px-4 py-1.5 text-sm font-black transition " +
+        (active
+          ? "bg-gradient-to-r from-fuchsia-600 to-rose-500 text-white shadow-[0_0_14px_rgba(217,70,239,0.8)]"
+          : "bg-white/10 text-purple-200 hover:bg-white/20");
+      tab.textContent = label;
+      tab.onclick = () => {
+        activeGiftKind = kind;
+        selectedGiftId = GIFTS.find((g) => g.kind === kind)?.id ?? selectedGiftId;
+        refreshGiftPanel();
+      };
+      tabsEl.appendChild(tab);
     }
+
+    const hintEl = document.getElementById("gift-kind-hint")!;
+    if (activeGiftKind === "mem") {
+      hintEl.textContent =
+        trolls.size === 0
+          ? "🤣 Az első mém ajándék bárkinek küldhető – utána ő kerül fel a troll ranglistára, és csak ő kaphat mém ajándékot."
+          : `🤣 Mém ajándékot csak a troll ranglistán szereplő kaphat: ${[...trolls.values()].map((t) => t.name).join(", ")}.`;
+      hintEl.classList.remove("hidden");
+    } else {
+      hintEl.classList.add("hidden");
+    }
+
+    const gridEl = document.getElementById("gift-grid")!;
+    gridEl.innerHTML = "";
+    for (const gift of GIFTS.filter((g) => g.kind === activeGiftKind)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const special = gift.points >= 500;
+      const selected = gift.id === selectedGiftId;
+      btn.className =
+        "flex flex-col items-center gap-0.5 rounded-2xl px-1 py-2.5 font-bold transition " +
+        (special
+          ? gift.kind === "ordog"
+            ? "border border-red-400/70 bg-gradient-to-b from-red-950 to-purple-950 text-red-100"
+            : "border border-yellow-300/70 bg-gradient-to-b from-indigo-900 to-purple-950 text-yellow-100"
+          : gift.kind === "cuki"
+            ? "bg-pink-500/10 text-pink-100 hover:bg-pink-500/20"
+            : gift.kind === "mem"
+              ? "bg-lime-500/10 text-lime-100 hover:bg-lime-500/20"
+              : "bg-white/5 text-purple-100 hover:bg-white/10") +
+        (selected
+          ? " vybe-gift-selected ring-2 ring-fuchsia-400 shadow-[0_0_16px_rgba(217,70,239,0.75)]"
+          : " ring-1 ring-white/10") +
+        (iAmHost || !giftTargetId ? " opacity-50" : "");
+      btn.innerHTML = `<span class="text-[32px] leading-none">${gift.icon}</span><span class="w-full truncate text-center text-[11px] leading-tight">${escapeHtml(gift.name)}</span><span class="text-[11px] font-black text-fuchsia-300">💎 ${gift.points}</span>`;
+      btn.onclick = () => {
+        selectedGiftId = gift.id;
+        refreshGiftPanel();
+      };
+      gridEl.appendChild(btn);
+    }
+
+    const selectedGift = GIFTS.find((g) => g.id === selectedGiftId);
+    const selectedEl = document.getElementById("gift-selected")!;
+    const targetName = giftTargetId ? publisherNames.get(giftTargetId) ?? "" : "";
+    selectedEl.textContent = selectedGift
+      ? `${selectedGift.icon} ${selectedGift.name} · 💎 ${selectedGift.points}${targetName ? ` → ${targetName}` : ""}`
+      : "Válassz ajándékot";
   }
 
   function showResult() {
@@ -1201,7 +1308,7 @@ export const prerender = false;
     el.autoplay = true;
     void el.play().catch(() => {});
     const label = document.createElement("p");
-    label.className = "absolute bottom-2 left-2 rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white";
+    label.className = "absolute left-2 top-2 rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white";
     label.textContent = `🔴 ${name}`;
     wrap.append(el, label);
     videosEl.appendChild(wrap);
@@ -1296,6 +1403,7 @@ export const prerender = false;
         updateViewerCount();
         refreshBattleBar();
         refreshGiftPanel();
+        addSystemChat(`👋 ${participant.name || participant.identity} csatlakozott`);
         void ensureCamera();
       })
       .on(LK.RoomEvent.TrackPublished, (_pub: any, participant: any) => {
@@ -1321,6 +1429,9 @@ export const prerender = false;
               rawSelfie.startsWith("data:image/jpeg;base64,") && rawSelfie.length < 20000
                 ? rawSelfie
                 : "";
+            addSystemChat(
+              `🎁 ${String(data.gift.senderName ?? participant?.name ?? "Valaki")} ${String(data.gift.giftIcon ?? "")} ${String(data.gift.giftName ?? "ajándékot")} küldött ${String(data.gift.targetName ?? "")} részére (+${Number(data.gift.points) || 0})`,
+            );
             showGiftAnimation(
               String(data.gift.senderName ?? participant?.name ?? "Valaki"),
               String(data.gift.avatarUrl ?? ""),
@@ -1490,6 +1601,7 @@ export const prerender = false;
     if (room && disconnect) room.disconnect();
     room = null;
     window.clearInterval(timerInterval);
+    setGiftSheet(false);
     stageEl.classList.add("hidden");
     publishing = false;
     document.getElementById("btn-audio")!.classList.add("hidden");
@@ -1498,6 +1610,32 @@ export const prerender = false;
     refreshList();
   }
 
+  // TikTok-szerű ajándékpanel (bottom sheet) nyitása/zárása.
+  function setGiftSheet(open: boolean) {
+    const sheet = document.getElementById("gift-sheet")!;
+    const backdrop = document.getElementById("gift-sheet-backdrop")!;
+    sheet.classList.toggle("translate-y-full", !open);
+    sheet.classList.toggle("pointer-events-none", !open);
+    backdrop.classList.toggle("opacity-0", !open);
+    backdrop.classList.toggle("pointer-events-none", !open);
+    if (open) {
+      document.getElementById("gift-sheet-msg")?.classList.add("hidden");
+      refreshGiftPanel();
+    }
+  }
+  document.getElementById("btn-gift-open")!.addEventListener("click", () => setGiftSheet(true));
+  document.getElementById("btn-gift-close")!.addEventListener("click", () => setGiftSheet(false));
+  document.getElementById("gift-sheet-backdrop")!.addEventListener("click", () => setGiftSheet(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setGiftSheet(false);
+  });
+  document.getElementById("btn-gift-send")!.addEventListener("click", async () => {
+    const gift = GIFTS.find((g) => g.id === selectedGiftId);
+    if (!gift) return;
+    // Sikeres küldés után a panel bezárul, hogy az ajándék-animáció
+    // teljes méretben látszódjon a videón (mint TikTokon).
+    if (await sendGift(gift)) setGiftSheet(false);
+  });
   document.getElementById("btn-start-live")!.addEventListener("click", () =>
     join({ publish: true }, "📡 A te élő adásod"),
   );
@@ -1536,6 +1674,7 @@ export const prerender = false;
     sendData({ type: "chat", name: myName, text });
     addChat(myName, text);
     input.value = "";
+    input.focus();
   });
 
   async function refreshList() {

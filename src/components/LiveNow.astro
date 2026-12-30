@@ -1,0 +1,135 @@
+---
+/**
+ * Élő párbajok / élő adások sávja.
+ * Minden fő oldalon megjelenik (Layout), de csak akkor látszik,
+ * ha tényleg van élő szoba — üresen nem foglal helyet.
+ * Kattintásra az /elo oldalra visz, rögtön a megfelelő szobába.
+ */
+---
+
+<section id="vybe-live-now" class="mb-6 hidden" aria-label="Élő párbajok és élő adások">
+  <div class="mb-2 flex items-center justify-between">
+    <h2 class="text-lg font-black text-purple-200">
+      <span class="mr-1 inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-500 align-middle"></span>
+      Most élőben
+    </h2>
+    <a href="/elo" class="text-sm font-bold text-fuchsia-300 hover:text-fuchsia-200">Összes élő →</a>
+  </div>
+  <div id="vybe-live-now-list" class="grid gap-3"></div>
+</section>
+
+<script>
+  import { getSupabase } from "../utils/database";
+
+  interface LiveRoom {
+    room: string;
+    host: string;
+    kind: "elo" | "parbaj";
+    participants: number;
+    publishers: number;
+  }
+
+  const section = document.getElementById("vybe-live-now");
+  const list = document.getElementById("vybe-live-now-list");
+  // username -> { name, avatar }
+  const profileCache = new Map<string, { name: string; avatar: string }>();
+  let lastSignature = "";
+
+  function escapeHtml(text: string) {
+    return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  }
+
+  async function loadProfiles(hosts: string[]) {
+    const missing = hosts.filter((h) => !profileCache.has(h));
+    if (missing.length === 0) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select("username,display_name,avatar_url")
+        .in("username", missing);
+      for (const row of data ?? []) {
+        if (row.username) {
+          profileCache.set(row.username, {
+            name: row.display_name || row.username,
+            avatar: row.avatar_url || "",
+          });
+        }
+      }
+    } catch {
+      // Profilkép nélkül is megjelenik a kártya, csak a felhasználónévvel.
+    }
+  }
+
+  function cardHtml(r: LiveRoom) {
+    const profile = profileCache.get(r.host);
+    const name = profile?.name || r.host;
+    const avatar = profile?.avatar || "";
+    const isBattle = r.kind === "parbaj";
+    const watchUrl = `/elo?room=${encodeURIComponent(r.room)}&mode=watch`;
+    const joinUrl = `/elo?room=${encodeURIComponent(r.room)}&mode=join`;
+    const status = isBattle
+      ? r.publishers >= 2
+        ? "⚔️ Mindkét résztvevő bent van"
+        : "⚔️ Ellenfélre vár — csatlakozz te!"
+      : "📡 Élő adás";
+    const avatarHtml = avatar
+      ? `<img src="${escapeHtml(avatar)}" alt="" class="h-14 w-14 shrink-0 rounded-full border-2 border-red-500 object-cover" />`
+      : `<span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-red-500 bg-purple-800 text-2xl">${isBattle ? "⚔️" : "📡"}</span>`;
+    return `
+      <div class="tesla-card flex flex-wrap items-center gap-3 !border-red-500/60">
+        <a href="${watchUrl}" class="flex min-w-0 flex-1 items-center gap-3">
+          ${avatarHtml}
+          <span class="min-w-0">
+            <span class="mb-1 inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-black tracking-wide text-white">
+              🔴 ${isBattle ? "ÉLŐ PÁRBAJ" : "ÉLŐ"}
+            </span>
+            <span class="block truncate font-black text-purple-100">${escapeHtml(name)}</span>
+            <span class="block truncate text-sm text-purple-300/80">@${escapeHtml(r.host)} · ${status}</span>
+            <span class="block text-sm text-purple-300/70">👁 ${r.participants} résztvevő</span>
+          </span>
+        </a>
+        <span class="flex gap-2">
+          <a href="${watchUrl}" class="rounded-full bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-500">Nézem</a>
+          ${isBattle ? `<a href="${joinUrl}" class="rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white hover:bg-fuchsia-500">⚔️ Csatlakozom</a>` : ""}
+        </span>
+      </div>`;
+  }
+
+  async function refresh() {
+    if (!section || !list || document.hidden) return;
+    try {
+      const res = await fetch("/api/live-rooms");
+      if (!res.ok) throw new Error("live-rooms");
+      const json = (await res.json().catch(() => ({ rooms: [] }))) as { rooms?: LiveRoom[] };
+      const rooms = (json.rooms ?? []).sort((a, b) =>
+        a.kind === b.kind ? b.participants - a.participants : a.kind === "parbaj" ? -1 : 1,
+      );
+      if (rooms.length === 0) {
+        section.classList.add("hidden");
+        lastSignature = "";
+        return;
+      }
+      await loadProfiles(rooms.map((r) => r.host));
+      const signature = rooms
+        .map((r) => `${r.room}:${r.participants}:${r.publishers}:${profileCache.get(r.host)?.name ?? ""}`)
+        .join("|");
+      if (signature !== lastSignature) {
+        lastSignature = signature;
+        list.innerHTML = rooms.map(cardHtml).join("");
+      }
+      section.classList.remove("hidden");
+    } catch {
+      // Hiba esetén inkább ne mutassunk semmit, mint hibás dobozt.
+      section.classList.add("hidden");
+      lastSignature = "";
+    }
+  }
+
+  void refresh();
+  window.setInterval(() => void refresh(), 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void refresh();
+  });
+</script>

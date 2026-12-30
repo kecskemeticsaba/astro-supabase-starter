@@ -1393,4 +1393,21 @@ export const prerender = false;
   window.setInterval(() => {
     if (!room) refreshList();
   }, 15000);
+
+  // Mélylink a hírfolyamból / más oldalak élő sávjáról:
+  // /elo?room=parbaj-...&mode=watch|join — rögtön belépünk abba a szobába.
+  const deepLink = new URLSearchParams(window.location.search);
+  const deepRoom = deepLink.get("room") ?? "";
+  if (/^(vybe|parbaj)-[A-Za-z0-9_.-]+$/.test(deepRoom)) {
+    const deepHost = deepRoom.replace(/^(vybe|parbaj)-/, "").split("--")[0];
+    const deepBattle = deepRoom.startsWith("parbaj-");
+    if (deepLink.get("mode") === "join" && deepBattle) {
+      void join({ room: deepRoom, publish: true }, `⚔️ Párbaj – ${deepHost} ellen`);
+    } else {
+      void join(
+        { room: deepRoom, publish: false },
+        `${deepBattle ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${deepHost}`,
+      );
+    }
+  }
 </script>

@@ -51,7 +51,7 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
             <strong class="text-white">{counts.following}</strong> követett
           </p>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <button
             id="follow-btn"
             type="button"
@@ -66,7 +66,7 @@ const counts = profile ? await fetchFollowCounts(profile.id) : { followers: 0, f
             type="button"
             data-profile-id={profile.id}
             data-name={profile.display_name || profile.username}
-            class="hidden rounded-full bg-fuchsia-600 px-5 py-2 font-bold text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500"
+            class="hidden whitespace-nowrap rounded-full bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_12px_rgba(217,70,239,0.45)] transition hover:from-fuchsia-500 hover:to-purple-500 active:scale-[0.99] disabled:opacity-60"
           >
             ⚔️ Meghívom párbajra
           </button>

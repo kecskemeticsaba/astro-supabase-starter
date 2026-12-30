@@ -826,17 +826,19 @@ export function initMyFollowers(): void {
           const avatar = f.avatar_url
             ? `<img src="${escapeHtml(f.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
             : `<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-xl${avatarOverlap}" aria-hidden="true">⚡</span>`
-          return `<div class="rounded-xl border border-purple-500/30 bg-purple-950/50 p-3">
+          return `<div class="rounded-2xl border border-purple-500/30 bg-purple-950/50 p-3">
             ${cover}
             <div class="flex items-center gap-3">
-            ${avatar}
-            <div class="min-w-0 flex-1">
-              <a href="/profile/${escapeHtml(f.username)}" class="font-bold text-purple-200 hover:underline">${escapeHtml(f.display_name || f.username)}</a>
-              <span class="ml-2 text-sm text-purple-300/60">@${escapeHtml(f.username)}</span>
-              ${mutual ? '<p class="text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
+              ${avatar}
+              <div class="min-w-0 flex-1">
+                <a href="/profile/${escapeHtml(f.username)}" title="${escapeHtml(f.display_name || f.username)}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(f.display_name || f.username)}</a>
+                <span title="@${escapeHtml(f.username)}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(f.username)}</span>
+                ${mutual ? '<p class="truncate text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
+              </div>
             </div>
-            <button type="button" class="follow-back-btn ${mutual ? 'vybe-btn-ghost' : 'tesla-btn'} shrink-0" data-profile-id="${f.id}" data-following="${mutual ? 'true' : 'false'}">${mutual ? 'Követed ✓' : 'Visszakövetés'}</button>
-            ${mutual ? `<button type="button" class="battle-invite-btn shrink-0 rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white shadow-[0_0_14px_rgba(217,70,239,0.6)] hover:bg-fuchsia-500" data-profile-id="${f.id}" data-name="${escapeHtml(f.display_name || f.username)}">⚔️ Meghívom párbajra</button>` : ''}
+            <div class="mt-3 flex gap-2">
+              <button type="button" class="follow-back-btn ${mutual ? 'vybe-btn-ghost' : 'tesla-btn'} flex-1 whitespace-nowrap text-sm" data-profile-id="${f.id}" data-following="${mutual ? 'true' : 'false'}">${mutual ? 'Követed ✓' : 'Visszakövetés'}</button>
+              ${mutual ? `<button type="button" class="battle-invite-btn flex-1 whitespace-nowrap rounded-full bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_12px_rgba(217,70,239,0.45)] transition hover:from-fuchsia-500 hover:to-purple-500 active:scale-[0.99] disabled:opacity-60" data-profile-id="${f.id}" data-name="${escapeHtml(f.display_name || f.username)}">⚔️ Meghívom párbajra</button>` : ''}
             </div>
           </div>`
         })
@@ -1520,13 +1522,15 @@ export function initBattleInviteList(): void {
                 const avatar = m.avatar_url
                   ? `<img src="${escapeHtml(m.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-purple-950 object-cover" loading="lazy" />`
                   : '<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>'
-                return `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-fuchsia-500/40 bg-purple-950/50 p-3">
-                  ${avatar}
-                  <div class="min-w-0 flex-1">
-                    <a href="/profile/${escapeHtml(m.username)}" class="font-bold text-purple-200 hover:underline">${escapeHtml(name)}</a>
-                    <span class="ml-2 text-sm text-purple-300/60">@${escapeHtml(m.username)}</span>
+                return `<div class="rounded-2xl border border-fuchsia-500/30 bg-purple-950/50 p-3">
+                  <div class="flex items-center gap-3">
+                    ${avatar}
+                    <div class="min-w-0 flex-1">
+                      <a href="/profile/${escapeHtml(m.username)}" title="${escapeHtml(name)}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(name)}</a>
+                      <span title="@${escapeHtml(m.username)}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(m.username)}</span>
+                    </div>
                   </div>
-                  <button type="button" class="battle-invite-btn rounded-full bg-fuchsia-600 px-4 py-2 font-bold text-white shadow-[0_0_14px_rgba(217,70,239,0.6)] hover:bg-fuchsia-500" data-profile-id="${m.id}" data-name="${escapeHtml(name)}">⚔️ Meghívom párbajra</button>
+                  <button type="button" class="battle-invite-btn mt-3 w-full rounded-full bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_12px_rgba(217,70,239,0.45)] transition hover:from-fuchsia-500 hover:to-purple-500 active:scale-[0.99] disabled:opacity-60" data-profile-id="${m.id}" data-name="${escapeHtml(name)}">⚔️ Meghívom párbajra</button>
                 </div>`
               })
               .join('')

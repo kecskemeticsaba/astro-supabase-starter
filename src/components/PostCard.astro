@@ -155,6 +155,24 @@ const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
     >
       🔗 Megosztás
     </button>
+    {post.media_url && post.media_type === "video" && (
+      <>
+        <a
+          href={`/video-keszites?duet=${post.id}`}
+          class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400"
+          title="Osztott képernyős válaszvideó erre a videóra"
+        >
+          👥 Duet
+        </a>
+        <a
+          href={`/video-keszites?stitch=${post.id}`}
+          class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm hover:border-fuchsia-400"
+          title="Reagálj erre a videóra: az eleje után a te videód következik"
+        >
+          ✂️ Stitch
+        </a>
+      </>
+    )}
     <a
       href={`/bejelentes?post=${post.id}`}
       class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm text-purple-300/80 hover:border-red-400"

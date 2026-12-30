@@ -24,8 +24,16 @@ const audioPosts = (await fetchPostsByMediaType("audio", 50)).filter(
 
   <p id="vc-msg" class="mb-4 hidden rounded-2xl border border-purple-500/40 bg-purple-950/60 p-3 text-sm"></p>
 
+  <!-- Duet / Stitch mód: az eredeti videó, amire válaszolsz -->
+  <section id="vc-mode-box" class="mb-6 hidden rounded-3xl border-2 border-fuchsia-500/60 bg-[#1E1238]/80 p-4">
+    <h2 id="vc-mode-title" class="mb-1 text-xl font-black text-fuchsia-300">👥 Duet</h2>
+    <p id="vc-mode-text" class="mb-3 text-sm text-purple-300/70"></p>
+    <video id="vc-original-preview" controls playsinline class="max-h-[50dvh] w-full rounded-2xl bg-black object-contain"></video>
+    <p class="mt-3 text-sm text-purple-300/70">Most vedd fel vagy töltsd fel a saját videódat lent, aztán koppints az ✨ Összerakás gombra.</p>
+  </section>
+
   <!-- 1. lépés: zene -->
-  <section class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
+  <section id="vc-music-section" class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
     <h2 class="mb-1 text-xl font-black text-purple-100">1. Válassz zenét 🎵</h2>
     <p class="mb-3 text-sm text-purple-300/70">
       Koppints egy zenére a kiválasztáshoz és meghallgatáshoz, vagy tölts fel saját hangfájlt.
@@ -101,7 +109,7 @@ const audioPosts = (await fetchPostsByMediaType("audio", 50)).filter(
   <!-- 3. lépés: összerakás és közzététel -->
   <section class="mb-6 rounded-3xl border border-purple-500/40 bg-[#1E1238]/80 p-4">
     <h2 class="mb-1 text-xl font-black text-purple-100">3. Összerakás és közzététel ✨</h2>
-    <p class="mb-3 text-sm text-purple-300/70">
+    <p id="vc-mix-text" class="mb-3 text-sm text-purple-300/70">
       A zene a videó alá kerül, a videó saját hangja halk lesz. Az összerakás a
       telefonodon történik, valós időben – egy 30 másodperces videó kb. 30 másodpercig készül.
     </p>

@@ -84,6 +84,22 @@ const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
               🔗
               <span class="text-[10px] font-bold text-white">Megosztás</span>
             </button>
+            <a
+              href={`/video-keszites?duet=${post.id}`}
+              class="flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              aria-label="Duet készítése ezzel a videóval"
+            >
+              👥
+              <span class="text-[10px] font-bold text-white">Duet</span>
+            </a>
+            <a
+              href={`/video-keszites?stitch=${post.id}`}
+              class="flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"
+              aria-label="Stitch készítése ezzel a videóval"
+            >
+              ✂️
+              <span class="text-[10px] font-bold text-white">Stitch</span>
+            </a>
             <button
               type="button"
               class="comment-toggle flex h-12 w-12 flex-col items-center justify-center rounded-full bg-black/60 text-lg"

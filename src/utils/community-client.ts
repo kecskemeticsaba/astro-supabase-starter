@@ -2990,6 +2990,58 @@ export function initVideoCreator(): void {
   let videoBlob: Blob | null = null // feltöltött fájl vagy kamera felvétel
   let resultFile: File | null = null
   let busy = false
+  // Duet / Stitch mód: /video-keszites?duet=<postId> vagy ?stitch=<postId>
+  const vcParams = new URLSearchParams(window.location.search)
+  const duetPostId = vcParams.get('duet') ?? ''
+  const stitchPostId = vcParams.get('stitch') ?? ''
+  const vcMode: 'duet' | 'stitch' | '' = duetPostId ? 'duet' : stitchPostId ? 'stitch' : ''
+  let originalVideoUrl = ''
+  let originalAuthor = ''
+  if (vcMode) {
+    void (async (): Promise<void> => {
+      const client = getSupabase()
+      const postId = duetPostId || stitchPostId
+      if (!client || !/^[0-9a-f-]{36}$/i.test(postId)) return
+      const { data: post } = await client
+        .from('posts')
+        .select('media_url, media_type, author_id')
+        .eq('id', postId)
+        .maybeSingle()
+      if (!post?.media_url || post.media_type !== 'video') {
+        msg('Az eredeti videó nem található – lehet, hogy törölték. Készíthetsz sima videót zenére lent.')
+        return
+      }
+      originalVideoUrl = post.media_url
+      const { data: author } = await client
+        .from('profiles')
+        .select('username, display_name')
+        .eq('id', post.author_id)
+        .maybeSingle()
+      originalAuthor = author?.username ? `@${author.username}` : (author?.display_name ?? 'VYBE tag')
+      const box = el<HTMLElement>('vc-mode-box')
+      box?.classList.remove('hidden')
+      el<HTMLElement>('vc-music-section')?.classList.add('hidden')
+      const title = el<HTMLElement>('vc-mode-title')
+      const text = el<HTMLElement>('vc-mode-text')
+      if (title) title.textContent = vcMode === 'duet' ? `👥 Duet ${originalAuthor} videójával` : `✂️ Stitch ${originalAuthor} videójával`
+      if (text) {
+        text.textContent =
+          vcMode === 'duet'
+            ? 'Osztott képernyő: bal oldalt az eredeti videó, jobb oldalt a tiéd, egyszerre szól mindkettő hangja.'
+            : 'Az eredeti videó első 5 másodperce után a te videód következik, mint TikTokon a stitch.'
+      }
+      const preview = el<HTMLVideoElement>('vc-original-preview')
+      if (preview) preview.src = originalVideoUrl
+      const mixText = el<HTMLElement>('vc-mix-text')
+      if (mixText) {
+        mixText.textContent =
+          vcMode === 'duet'
+            ? 'Az összerakás a telefonodon történik valós időben: a két videó egymás mellé kerül.'
+            : 'Az összerakás a telefonodon történik valós időben: az eredeti eleje után a te videód jön.'
+      }
+      mixButton.textContent = vcMode === 'duet' ? '✨ Duet összerakása' : '✨ Stitch összerakása'
+    })()
+  }
 
   const audioPreview = el<HTMLAudioElement>('vc-audio-preview')
   const musicChosen = el<HTMLElement>('vc-music-chosen')
@@ -3147,9 +3199,176 @@ export function initVideoCreator(): void {
 
   camStopBtn?.addEventListener('click', () => camRecorder?.stop())
 
+  // --- Duet / Stitch összerakás vászonra (canvas) ---
+  async function mixDuetStitch(): Promise<void> {
+    if (typeof MediaRecorder === 'undefined') {
+      return msg('Az összerakás ebben a böngészőben nem támogatott. Próbáld a telefon böngészőjében!')
+    }
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) =>
+      MediaRecorder.isTypeSupported(m),
+    )
+    if (!mime) return msg('Az összerakás ebben a böngészőben nem támogatott.')
+    busy = true
+    mixButton.disabled = true
+    videoPreview?.pause()
+    try {
+      setProgress('Előkészítem a két videót…')
+      const response = await fetch(originalVideoUrl)
+      if (!response.ok) throw new Error('original-fetch')
+      const originalSrc = URL.createObjectURL(await response.blob())
+      const original = document.createElement('video')
+      original.src = originalSrc
+      original.playsInline = true
+      const own = document.createElement('video')
+      own.src = URL.createObjectURL(videoBlob!)
+      own.playsInline = true
+      await Promise.all([
+        new Promise<void>((resolve, reject) => {
+          original.onloadedmetadata = () => resolve()
+          original.onerror = () => reject(new Error('original-meta'))
+        }),
+        new Promise<void>((resolve, reject) => {
+          own.onloadedmetadata = () => resolve()
+          own.onerror = () => reject(new Error('own-meta'))
+        }),
+      ])
+      const originalDuration = Number.isFinite(original.duration) && original.duration > 0 ? original.duration : 60
+      const ownDuration = Number.isFinite(own.duration) && own.duration > 0 ? own.duration : 60
+      const stitchHead = Math.min(5, originalDuration)
+      const duration =
+        vcMode === 'duet'
+          ? Math.min(originalDuration, ownDuration, 60)
+          : Math.min(stitchHead + ownDuration, 60)
+
+      const canvas = document.createElement('canvas')
+      canvas.width = 720
+      canvas.height = 1280
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('canvas')
+      const drawCover = (video: HTMLVideoElement, x: number, y: number, w: number, h: number): void => {
+        const vw = video.videoWidth || w
+        const vh = video.videoHeight || h
+        const scale = Math.max(w / vw, h / vh)
+        const dw = vw * scale
+        const dh = vh * scale
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(x, y, w, h)
+        ctx.clip()
+        ctx.drawImage(video, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+        ctx.restore()
+      }
+
+      const stream = canvas.captureStream(30)
+      const audioCtx = new AudioContext()
+      const destination = audioCtx.createMediaStreamDestination()
+      try {
+        audioCtx.createMediaElementSource(original).connect(destination)
+      } catch {}
+      try {
+        audioCtx.createMediaElementSource(own).connect(destination)
+      } catch {}
+      destination.stream.getAudioTracks().forEach((track) => stream.addTrack(track))
+
+      const recorder = new MediaRecorder(stream, {
+        mimeType: mime,
+        videoBitsPerSecond: 2_500_000,
+        audioBitsPerSecond: 128_000,
+      })
+      const chunks: Blob[] = []
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data)
+      }
+      const stopped = new Promise<void>((resolve) => {
+        recorder.onstop = () => resolve()
+      })
+
+      setProgress(`✨ Összerakom a ${vcMode === 'duet' ? 'duetet' : 'stitchet'}… 0%`)
+      recorder.start(1000)
+      await audioCtx.resume().catch(() => undefined)
+      const startedAt = Date.now()
+      let ownStarted = vcMode === 'duet'
+      await original.play()
+      if (ownStarted) await own.play()
+      await new Promise<void>((resolve) => {
+        const draw = (): void => {
+          const elapsed = (Date.now() - startedAt) / 1000
+          setProgress(
+            `✨ Összerakom a ${vcMode === 'duet' ? 'duetet' : 'stitchet'}… ${Math.min(100, Math.round((elapsed / duration) * 100))}%`,
+          )
+          if (elapsed >= duration) {
+            resolve()
+            return
+          }
+          ctx.fillStyle = '#120826'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          if (vcMode === 'duet') {
+            drawCover(original, 0, 0, canvas.width / 2, canvas.height)
+            drawCover(own, canvas.width / 2, 0, canvas.width / 2, canvas.height)
+            ctx.fillStyle = 'rgba(217,70,239,0.9)'
+            ctx.fillRect(canvas.width / 2 - 2, 0, 4, canvas.height)
+          } else if (elapsed < stitchHead) {
+            drawCover(original, 0, 0, canvas.width, canvas.height)
+          } else {
+            if (!ownStarted) {
+              ownStarted = true
+              original.pause()
+              void own.play().catch(() => undefined)
+            }
+            drawCover(own, 0, 0, canvas.width, canvas.height)
+          }
+          requestAnimationFrame(draw)
+        }
+        draw()
+      })
+      original.pause()
+      own.pause()
+      recorder.stop()
+      await stopped
+      await audioCtx.close().catch(() => undefined)
+
+      const blob = new Blob(chunks, { type: mime.split(';')[0] })
+      if (blob.size === 0) throw new Error('empty')
+      if (blob.size > 50 * 1024 * 1024) {
+        setProgress('')
+        return msg('A kész videó túl nagy lett (50 MB felett). Próbálj rövidebb videót!')
+      }
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm'
+      resultFile = new File([blob], `vybe-${vcMode}-${Date.now()}.${ext}`, {
+        type: mime.split(';')[0],
+      })
+      const result = el<HTMLVideoElement>('vc-result')
+      if (result) {
+        result.src = URL.createObjectURL(blob)
+        result.classList.remove('hidden')
+      }
+      el<HTMLElement>('vc-publish-box')?.classList.remove('hidden')
+      const titleInput = el<HTMLInputElement>('vc-title')
+      if (titleInput && !titleInput.value) {
+        titleInput.value =
+          vcMode === 'duet'
+            ? `👥 Duet ${originalAuthor} videójával`
+            : `✂️ Stitch ${originalAuthor} videójára`
+      }
+      setProgress('')
+      msg(`Kész a ${vcMode === 'duet' ? 'dueted' : 'stitched'}! 🎉 Nézd meg, és tedd közzé!`, true)
+    } catch {
+      setProgress('')
+      msg('Az összerakás nem sikerült. Próbáld újra, vagy válassz másik videót!')
+    } finally {
+      busy = false
+      mixButton.disabled = false
+    }
+  }
+
   // --- Összerakás: videó képe + zene hangja egy fájlba ---
   async function mixVideo(): Promise<void> {
     if (busy) return
+    if (vcMode) {
+      if (!originalVideoUrl) return msg('Az eredeti videó még töltődik – várj egy pillanatot, vagy az eredeti videó nem található.')
+      if (!videoBlob) return msg('Előbb vedd fel vagy töltsd fel a saját videódat! 📹')
+      return mixDuetStitch()
+    }
     if (!musicUrl) return msg('Előbb válassz zenét az 1. lépésben! 🎵')
     if (!videoBlob) return msg('Előbb vedd fel vagy töltsd fel a videót a 2. lépésben! 📹')
     if (typeof MediaRecorder === 'undefined') {
@@ -3312,7 +3531,13 @@ export function initVideoCreator(): void {
         .from('posts')
         .insert({
           author_id: userId,
-          content: title || `🎬 Videó zenére: ${musicTitle || 'VYBE zene'}`,
+          content:
+            title ||
+            (vcMode === 'duet'
+              ? `👥 Duet ${originalAuthor} videójával`
+              : vcMode === 'stitch'
+                ? `✂️ Stitch ${originalAuthor} videójára`
+                : `🎬 Videó zenére: ${musicTitle || 'VYBE zene'}`),
           group_id: null,
           media_url: mediaUrl,
           media_type: 'video',

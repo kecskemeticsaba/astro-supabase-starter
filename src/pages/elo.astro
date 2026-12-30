@@ -97,12 +97,22 @@ export const prerender = false;
 
     <!-- TikTok-szerű alsó sáv: kommentmező + küldés + ajándék gomb,
          görgetéskor is elérhető marad (mobilon az alsó menü fölött). -->
-    <div class="sticky bottom-[76px] z-30 mt-3 flex items-center gap-2 rounded-full border border-purple-500/40 bg-purple-950/85 p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)] backdrop-blur sm:bottom-3">
-      <form id="chat-form" class="flex min-w-0 flex-1 items-center gap-2">
-        <input id="chat-input" type="text" maxlength="200" placeholder="Írj kommentet…" autocomplete="off" enterkeyhint="send" class="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-purple-50 placeholder:text-purple-200/60 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/70" />
-        <button type="submit" aria-label="Komment küldése" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg font-black text-white hover:bg-purple-500">➤</button>
-      </form>
-      <button id="btn-gift-open" type="button" aria-label="Ajándékok megnyitása" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-rose-500 text-[22px] shadow-[0_0_18px_rgba(217,70,239,0.85)] transition hover:scale-105 active:scale-95">🎁</button>
+    <div class="sticky bottom-[76px] z-30 mt-3 rounded-3xl border border-purple-500/40 bg-purple-950/85 p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)] backdrop-blur sm:bottom-3">
+      <!-- Csapatválasztás kommenteléshez (csak párbajban): akit
+           kiválasztasz, annak a csapatának kommentelsz, és csak az ő
+           csapatának kommentjeit látod. „Mindkettő” = minden komment
+           látszik, a kommented a korábban választott csapathoz megy. -->
+      <div id="chat-team-row" class="mb-1.5 hidden px-1 pt-1">
+        <p class="mb-1 text-xs font-bold text-purple-300/80">⚔️ Melyik csapatnak kommentelsz?</p>
+        <div id="chat-team-chips" class="flex gap-1.5" style="max-width:100%"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <form id="chat-form" class="flex min-w-0 flex-1 items-center gap-2">
+          <input id="chat-input" type="text" maxlength="200" placeholder="Írj kommentet…" autocomplete="off" enterkeyhint="send" class="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-purple-50 placeholder:text-purple-200/60 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/70" />
+          <button type="submit" aria-label="Komment küldése" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg font-black text-white hover:bg-purple-500">➤</button>
+        </form>
+        <button id="btn-gift-open" type="button" aria-label="Ajándékok megnyitása" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-rose-500 text-[22px] shadow-[0_0_18px_rgba(217,70,239,0.85)] transition hover:scale-105 active:scale-95">🎁</button>
+      </div>
     </div>
 
     <button id="btn-audio" class="mt-4 hidden rounded-full bg-fuchsia-600 px-5 py-3 text-lg font-black text-white shadow-[0_0_18px_rgba(217,70,239,0.7)] hover:bg-fuchsia-500">
@@ -297,6 +307,10 @@ export const prerender = false;
   const publisherAvatars = new Map<string, string>();
   let shownScoreA = 0;
   let shownScoreB = 0;
+  // Csapatkomment: melyik párbajozó csapatának kommentelünk (identity),
+  // és melyik csapat kommentjeit látjuk ("all" = mindkettő).
+  let chatTeamId = "";
+  let chatFilter: string = "all";
   let timerInterval: number | undefined;
 
   // Különleges ajándék-katalógus. A pontok játékpontok: nem pénz és nem token,
@@ -873,16 +887,95 @@ export const prerender = false;
     giftTimer = window.setTimeout(() => overlay.remove(), duration);
   }
 
+  // Csapatkomment: a bal (lila) és jobb (rózsaszín) párbajozó csapata.
+  // A sorrend ugyanaz, mint a párbajcsíkon (publisherNames sorrendje).
+  function chatTeamSide(teamId: string): "a" | "b" | "" {
+    const ids = [...publisherNames.keys()];
+    if (teamId && ids[0] === teamId) return "a";
+    if (teamId && ids[1] === teamId) return "b";
+    return "";
+  }
+  function applyChatFilter() {
+    for (const child of [...chatEl.children]) {
+      const el = child as HTMLElement;
+      const team = el.dataset.team ?? "";
+      // Rendszerüzenet (csatlakozás, ajándék) mindig látszik.
+      el.style.display = !team || chatFilter === "all" || chatFilter === team ? "" : "none";
+    }
+    chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
+  }
+  function refreshChatTeamChips() {
+    const row = document.getElementById("chat-team-row");
+    const chipsEl = document.getElementById("chat-team-chips");
+    if (!row || !chipsEl) return;
+    if (!isBattle || publisherNames.size === 0) {
+      row.classList.add("hidden");
+      return;
+    }
+    const ids = [...publisherNames.keys()];
+    // Alapértelmezés: párbajozó a saját csapatának kommentel,
+    // néző az első (bal) csapatnak. A választást nem írjuk felül,
+    // amíg a választott fél bent van.
+    if (!chatTeamId || !publisherNames.has(chatTeamId)) {
+      chatTeamId = publishing && myIdentity && publisherNames.has(myIdentity) ? myIdentity : ids[0];
+      if (chatFilter !== "all" && !publisherNames.has(chatFilter)) chatFilter = "all";
+    }
+    const chip = (value: string, label: string, active: boolean, color: string) =>
+      `<button type="button" data-chat-team="${escapeHtml(value)}" style="box-sizing:border-box;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:9999px;padding:6px 10px;font-size:13px;font-weight:800;color:#fff;border:2px solid ${active ? "#fff" : "transparent"};background:${color};opacity:${active ? "1" : "0.55"}">${escapeHtml(label)}</button>`;
+    chipsEl.innerHTML =
+      chip("all", "👀 Mindkettő", chatFilter === "all", "rgba(124,58,237,0.85)") +
+      ids
+        .slice(0, 2)
+        .map((id, i) =>
+          chip(
+            id,
+            `${i === 0 ? "🟣" : "🔴"} ${publisherNames.get(id)} csapata`,
+            chatFilter === id,
+            i === 0 ? "rgba(124,58,237,0.95)" : "rgba(225,29,72,0.95)",
+          ),
+        )
+        .join("");
+    chipsEl.querySelectorAll<HTMLButtonElement>("[data-chat-team]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.chatTeam ?? "all";
+        chatFilter = value;
+        // Csapatot választva annak a csapatnak kommentelsz, és csak
+        // az ő kommentjeit látod. „Mindkettő”-nél minden látszik, a
+        // kommented a legutóbb választott csapathoz megy.
+        if (value !== "all") chatTeamId = value;
+        refreshChatTeamChips();
+        applyChatFilter();
+      });
+    });
+    const input = document.getElementById("chat-input") as HTMLInputElement | null;
+    if (input) {
+      const teamName = publisherNames.get(chatTeamId);
+      input.placeholder = teamName ? `Kommentelj ${teamName} csapatának…` : "Írj kommentet…";
+    }
+    row.classList.remove("hidden");
+  }
+
   // TikTok-szerű kommentbuborék a videók fölött: áttetsző sötét háttér,
-  // színes név, legújabb alul, automatikus görgetés.
-  function addChat(name: string, text: string) {
+  // színes név, legújabb alul, automatikus görgetés. Párbajban a
+  // buborék színe és jelzése mutatja, melyik csapatnak szól a komment
+  // (bal = lila 🟣, jobb = rózsaszín 🔴).
+  function addChat(name: string, text: string, teamId = "", teamName = "") {
+    const side = isBattle ? chatTeamSide(teamId) : "";
     const p = document.createElement("p");
     p.className =
       "vybe-chat-bubble w-fit max-w-full break-words rounded-2xl bg-black/45 px-3 py-1.5 text-white shadow backdrop-blur-sm";
-    p.innerHTML = `<span class="font-bold text-fuchsia-300">${escapeHtml(name)}</span> ${escapeHtml(text)}`;
+    if (side) {
+      p.dataset.team = teamId;
+      p.style.borderLeft = `4px solid ${side === "a" ? "#a78bfa" : "#fb7185"}`;
+      p.style.background = side === "a" ? "rgba(76,29,149,0.55)" : "rgba(136,19,55,0.55)";
+    }
+    const badge = side
+      ? `<span style="font-size:11px;font-weight:800;color:${side === "a" ? "#c4b5fd" : "#fda4af"}">${side === "a" ? "🟣" : "🔴"} ${escapeHtml(teamName || publisherNames.get(teamId) || "")} csapata</span><br>`
+      : "";
+    p.innerHTML = `${badge}<span class="font-bold text-fuchsia-300">${escapeHtml(name)}</span> ${escapeHtml(text)}`;
     chatEl.appendChild(p);
     while (chatEl.children.length > 80) chatEl.firstElementChild?.remove();
-    chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
+    applyChatFilter();
   }
   // Rendszerüzenet a kommentfolyamban (csatlakozás, ajándék), TikTok módra.
   // Csak néhány másodpercig látszik, utána elhalványul és eltűnik, hogy ne
@@ -1030,6 +1123,7 @@ export const prerender = false;
     const pctA = total === 0 ? 50 : Math.min(94, Math.max(6, (sa / total) * 100));
     document.getElementById("battle-fill-a")!.style.width = `${pctA}%`;
     refreshGiftPanel();
+    refreshChatTeamChips();
   }
 
   // Ajándék küldése a kiválasztott félnek (párbajban a támogatott
@@ -1458,7 +1552,8 @@ export const prerender = false;
       .on(LK.RoomEvent.DataReceived, (payload: Uint8Array, participant: any) => {
         try {
           const data = JSON.parse(new TextDecoder().decode(payload));
-          if (data.type === "chat") addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "");
+          if (data.type === "chat")
+            addChat(data.name ?? participant?.name ?? "Néző", data.text ?? "", String(data.team ?? ""), String(data.teamName ?? ""));
           const showReceivedGift = () => {
             if (!data.gift || typeof data.gift !== "object") return;
             const rawSelfie = typeof data.gift.selfie === "string" ? data.gift.selfie : "";
@@ -1552,6 +1647,10 @@ export const prerender = false;
     document.getElementById("stage-title")!.textContent = title;
     document.getElementById("battle-bar")!.classList.toggle("hidden", !isBattle);
     document.getElementById("btn-timer")!.classList.toggle("hidden", !(isBattle && isHost));
+    // Új adásnál a csapatválasztás alaphelyzetbe áll.
+    chatTeamId = "";
+    chatFilter = "all";
+    refreshChatTeamChips();
     // Biztonsági háló: a már feliratkozott távoli videókat újra kitesszük,
     // ha a csatlakozás alatti esemény bármiért nem hagyott látható képet.
     room.remoteParticipants.forEach((participant: any) => {
@@ -1723,8 +1822,10 @@ export const prerender = false;
     const input = document.getElementById("chat-input") as HTMLInputElement;
     const text = input.value.trim();
     if (!text || !room) return;
-    sendData({ type: "chat", name: myName, text });
-    addChat(myName, text);
+    const teamId = isBattle ? chatTeamId : "";
+    const teamName = teamId ? publisherNames.get(teamId) ?? "" : "";
+    sendData({ type: "chat", name: myName, text, team: teamId, teamName });
+    addChat(myName, text, teamId, teamName);
     input.value = "";
     input.focus();
   });

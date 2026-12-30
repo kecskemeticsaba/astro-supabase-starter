@@ -7,7 +7,7 @@
  */
 ---
 
-<section id="vybe-live-now" class="mb-6 hidden w-full max-w-full" aria-label="Élő párbajok és élő adások">
+<section id="vybe-live-now" class="mb-6 hidden w-full max-w-full" style="box-sizing:border-box;max-width:100%;overflow:hidden" aria-label="Élő párbajok és élő adások">
   <div class="mb-2 flex items-center justify-between">
     <h2 class="text-lg font-black text-purple-200">
       <span class="mr-1 inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-500 align-middle"></span>
@@ -18,7 +18,7 @@
   <!-- grid-cols-1 = minmax(0,1fr): a kártya nem nőhet a képernyőnél
        szélesebbre (enélkül a rács oszlopa a tartalom max-szélességét
        vette fel, és a gombok jobbra kilógtak mobilon). -->
-  <div id="vybe-live-now-list" class="grid grid-cols-1 gap-3"></div>
+  <div id="vybe-live-now-list" class="grid grid-cols-1 gap-3" style="box-sizing:border-box;max-width:100%;min-width:0"></div>
 </section>
 
 <script>
@@ -80,11 +80,15 @@
     const avatarHtml = avatar
       ? `<img src="${escapeHtml(avatar)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-red-500 object-cover sm:h-14 sm:w-14" />`
       : `<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-red-500 bg-purple-800 text-2xl sm:h-14 sm:w-14">${isBattle ? "⚔️" : "📡"}</span>`;
+    // Oszlopos elrendezés: felül profilkép + név, alul a gombok teljes
+    // szélességben. A kritikus méretek inline stílusban is ott vannak,
+    // hogy akkor se lógjon ki a kártya a képernyőről, ha a telefon
+    // régebbi CSS-t tölt be a gyorsítótárból, mint a HTML/JS-t.
     return `
-      <div class="tesla-card flex w-full max-w-full min-w-0 flex-wrap items-center gap-3 !border-red-500/60">
-        <a href="${watchUrl}" class="flex min-w-0 flex-1 basis-48 items-center gap-3">
+      <div class="tesla-card !border-red-500/60" style="box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow:hidden">
+        <a href="${watchUrl}" class="flex items-center gap-3" style="box-sizing:border-box;max-width:100%;min-width:0">
           ${avatarHtml}
-          <span class="min-w-0">
+          <span class="min-w-0" style="min-width:0;overflow:hidden">
             <span class="mb-1 inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-black tracking-wide text-white">
               🔴 ${isBattle ? "ÉLŐ PÁRBAJ" : "ÉLŐ"}
             </span>
@@ -93,9 +97,9 @@
             <span class="block text-sm text-purple-300/70">👁 ${r.participants} résztvevő</span>
           </span>
         </a>
-        <span class="flex w-full gap-2 sm:w-auto">
-          <a href="${watchUrl}" class="flex-1 whitespace-nowrap rounded-full bg-purple-600 px-3 py-2 text-center text-sm font-bold text-white hover:bg-purple-500 sm:flex-none sm:px-4 sm:text-base">Nézem</a>
-          ${isBattle ? `<a href="${joinUrl}" class="flex-1 whitespace-nowrap rounded-full bg-fuchsia-600 px-3 py-2 text-center text-sm font-bold text-white hover:bg-fuchsia-500 sm:flex-none sm:px-4 sm:text-base">⚔️ Csatlakozom</a>` : ""}
+        <span class="mt-3 flex gap-2" style="box-sizing:border-box;display:flex;width:100%;max-width:100%">
+          <a href="${watchUrl}" class="rounded-full bg-purple-600 px-3 py-2 text-center text-sm font-bold text-white hover:bg-purple-500" style="box-sizing:border-box;flex:1 1 0;min-width:0">Nézem</a>
+          ${isBattle ? `<a href="${joinUrl}" class="rounded-full bg-fuchsia-600 px-3 py-2 text-center text-sm font-bold text-white hover:bg-fuchsia-500" style="box-sizing:border-box;flex:1 1 0;min-width:0">⚔️ Csatlakozom</a>` : ""}
         </span>
       </div>`;
   }

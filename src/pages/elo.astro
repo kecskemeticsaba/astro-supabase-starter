@@ -882,14 +882,22 @@ export const prerender = false;
     chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
   }
   // Rendszerüzenet a kommentfolyamban (csatlakozás, ajándék), TikTok módra.
+  // Csak néhány másodpercig látszik, utána elhalványul és eltűnik, hogy ne
+  // takarja tartósan a videót. A rendes kommentek megmaradnak.
   function addSystemChat(text: string) {
     const p = document.createElement("p");
     p.className =
       "vybe-chat-bubble w-fit max-w-full break-words rounded-2xl bg-fuchsia-600/45 px-3 py-1.5 font-bold text-white shadow backdrop-blur-sm";
+    p.style.transition = "opacity 0.5s ease, transform 0.5s ease";
     p.textContent = text;
     chatEl.appendChild(p);
     while (chatEl.children.length > 80) chatEl.firstElementChild?.remove();
     chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
+    window.setTimeout(() => {
+      p.style.opacity = "0";
+      p.style.transform = "translateY(-4px)";
+      window.setTimeout(() => p.remove(), 550);
+    }, 4500);
   }
 
   function sendData(payload: Record<string, unknown>) {

@@ -172,8 +172,34 @@ export const handler = async (event: {
       result = await editWith(model)
       if (!result.ok && !isModeration(result) && model !== 'gpt-image-1-mini') {
         // Tartalék: ha a gpt-image-1 nem elérhető (pl. szervezeti
-        // ellenőrzés), a mini modell gyakran enélkül is működik.
+        // ellenőrzés hiányában „does not exist”), a mini következik.
         result = await editWith('gpt-image-1-mini')
+      }
+      if (
+        !result.ok &&
+        !isModeration(result) &&
+        imageType === 'image/png' &&
+        bytes.length < 4 * 1024 * 1024
+      ) {
+        // Végső tartalék: dall-e-2 szervezeti ellenőrzés nélkül is elérhető,
+        // de csak négyzetes PNG-t fogad el (a kliens ilyet küld), max 4 MB,
+        // és a mező neve egyes számban 'image', quality paraméter nélkül.
+        const upstream = new FormData()
+        upstream.append('model', 'dall-e-2')
+        upstream.append(
+          'image',
+          new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+          'kep.png',
+        )
+        upstream.append('prompt', prompt)
+        upstream.append('size', '1024x1024')
+        upstream.append('response_format', 'b64_json')
+        upstream.append('n', '1')
+        result = await callOpenAi('edits/dall-e-2', 'https://api.openai.com/v1/images/edits', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: upstream,
+        })
       }
     } else {
       const generateWith = (genModel: string, extra: Record<string, unknown>) =>

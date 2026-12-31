@@ -32,6 +32,8 @@ const showLiveNow = !liveNowExcluded.some(
     <title>{title}</title>
   </head>
   <body class={`px-4 antialiased sm:px-8 text-white ${pageClass}`}>
+    <!-- Google Fordító eleme: rejtett, a nyelv-választás saját gombbal történik. -->
+    <div id="google_translate_element" class="hidden" aria-hidden="true"></div>
     <div class="lightning-frame" aria-hidden="true"></div>
     {!hideHeader && <Header />}
     <main class="w-full max-w-4xl mx-auto grow pb-24 sm:pb-8">
@@ -66,5 +68,9 @@ const showLiveNow = !liveNowExcluded.some(
         <span class="max-w-full truncate whitespace-nowrap text-[11px] leading-tight" data-i18n="myProfile">Profilom</span>
       </a>
     </nav>
+    <script>
+      import { initTranslate } from "../utils/translate";
+      try { initTranslate(); } catch { /* fordítás nélkül is működik az oldal */ }
+    </script>
   </body>
 </html>

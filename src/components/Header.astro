@@ -1,5 +1,6 @@
 ---
 import CategoryChips from "./CategoryChips.astro";
+import LanguagePicker from "./LanguagePicker.astro";
 ---
 <header class="mx-auto mb-8 mt-6 max-w-4xl text-center">
   <a href="/" class="inline-block hover:no-underline">
@@ -12,6 +13,7 @@ import CategoryChips from "./CategoryChips.astro";
       <button type="button" data-lang-btn="hu" class="px-3 py-1 text-purple-200">HU</button>
       <button type="button" data-lang-btn="en" class="px-3 py-1 text-purple-200">EN</button>
     </span>
+    <span class="ml-2 align-middle"><LanguagePicker /></span>
   </div>
 
   <div class="mt-6">

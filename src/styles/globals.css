@@ -218,3 +218,20 @@
   0%, 100% { box-shadow: inset 0 0 24px rgba(157, 78, 221, 0.25); }
   50% { box-shadow: inset 0 0 44px rgba(157, 78, 221, 0.55); }
 }
+
+/* Google Fordító: a saját nyelv-választót használjuk, ezért a Google
+   sávja és widgetje rejtett, a tartalom nem csúszik le miatta. */
+.goog-te-banner-frame,
+.goog-te-gadget,
+#goog-gt-tt,
+.goog-tooltip,
+.goog-tooltip:hover {
+  display: none !important;
+}
+body {
+  top: 0 !important;
+}
+.goog-text-highlight {
+  background: none !important;
+  box-shadow: none !important;
+}

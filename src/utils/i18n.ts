@@ -2,6 +2,8 @@
 // A választás a böngészőben marad (localStorage), alapból a telefon nyelve dönt:
 // magyar telefonon magyar, minden máson angol — így a külföldi tesztelők
 // azonnal értik a menüt, a magyar tagoknak semmi nem változik.
+import { clearTranslateForBuiltin, savedTranslateLang } from "./translate";
+
 export type Lang = "hu" | "en";
 
 const STRINGS: Record<string, Record<Lang, string>> = {
@@ -91,6 +93,14 @@ export function initLanguage(): void {
     btn.addEventListener("click", () => {
       const lang = btn.dataset.langBtn === "en" ? "en" : "hu";
       try { localStorage.setItem("vybe-lang", lang); } catch { /* privát mód */ }
+      // Ha Google fordítás volt aktív, a gyorsgomb kikapcsolja, és
+      // újratöltéssel áll vissza az eredeti / beépített angol felület.
+      const translated = savedTranslateLang();
+      clearTranslateForBuiltin(lang);
+      if (translated && translated !== "hu") {
+        window.location.reload();
+        return;
+      }
       applyLang(lang);
       // A dinamikusan rajzolt fejléc-gombok (Szerkesztés/Kilépés) is frissüljenek.
       window.dispatchEvent(new CustomEvent("vybe-lang-change", { detail: lang }));

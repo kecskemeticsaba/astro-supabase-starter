@@ -1,0 +1,33 @@
+---
+// 🌍 Nyelv-választó: saját VYBE design, a fordítást a Google eleme végzi.
+// A notranslate osztály miatt a nyelvi nevek nem fordítódnak le.
+---
+<div id="vybe-lang-picker" class="notranslate relative inline-block text-left" translate="no">
+  <button
+    type="button"
+    data-lang-picker-btn
+    class="rounded-full border border-purple-500/60 bg-purple-950/60 px-3 py-1 text-sm font-black text-purple-100 hover:bg-purple-800/70"
+    aria-haspopup="listbox"
+    aria-label="Nyelv / Language"
+  >
+    <span data-lang-picker-label>🌍 Nyelv</span>
+  </button>
+  <div
+    data-lang-picker-panel
+    class="absolute left-1/2 z-[70] mt-2 hidden w-72 max-w-[90vw] -translate-x-1/2 rounded-2xl border border-purple-500/60 bg-[#1E1238] p-2 shadow-[0_0_30px_rgba(157,78,221,0.45)]"
+  >
+    <input
+      type="search"
+      data-lang-picker-search
+      placeholder="Nyelv keresése…"
+      class="mb-2 w-full rounded-xl border border-purple-500/60 bg-[#120A24] px-3 py-2 text-white placeholder:text-purple-300/50 focus:border-fuchsia-400 focus:outline-none"
+    />
+    <div data-lang-picker-list class="max-h-80 overflow-y-auto" role="listbox"></div>
+    <p class="px-3 pb-1 pt-2 text-xs text-purple-300/70">Fordítás: Google Fordító</p>
+  </div>
+</div>
+
+<script>
+  import { initLanguagePicker } from "../utils/translate";
+  try { initLanguagePicker(); } catch { /* nyelv-választó nélkül is működik az oldal */ }
+</script>

@@ -89,7 +89,7 @@ export const POST: APIRoute = async ({ request }) => {
       if (!mutual) {
         return json(
           {
-            error: `Vendégként csak kölcsönös követők csatlakozhatnak az élő adáshoz. Kövessétek be egymást @${hostUsername} felhasználóval!`,
+            error: `Vendégként csak kölcsönös követők csatlakozhatnak az élő adáshoz. Kövessétek be egymást a másik felhasználóval!`,
           },
           403,
         )
@@ -124,7 +124,7 @@ export const POST: APIRoute = async ({ request }) => {
         if (!iFollowHost) {
           return json(
             {
-              error: `Csak követők párbajozhatnak egymással. Előbb kövesd be: @${hostUsername} (Közösség menü vagy a profilja), utána csatlakozhatsz.`,
+              error: `Csak követők párbajozhatnak egymással. Előbb kövesd be a másik felhasználót (Közösség menü vagy a profilja), utána csatlakozhatsz.`,
             },
             403,
           )
@@ -132,7 +132,7 @@ export const POST: APIRoute = async ({ request }) => {
         if (!hostFollowsMe) {
           return json(
             {
-              error: `Csak kölcsönös követők párbajozhatnak. @${hostUsername} még nem követ vissza – kérd meg, hogy kövessen be téged is.`,
+              error: `Csak kölcsönös követők párbajozhatnak. A másik felhasználó még nem követ vissza – kérd meg, hogy kövessen be téged is.`,
             },
             403,
           )

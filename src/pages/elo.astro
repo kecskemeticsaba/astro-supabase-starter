@@ -423,7 +423,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
-  import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
+  import { maskEmailsInText, publicDisplayName } from "../utils/privacy";
   import { claimScheduledReminders, initBattleInviteList, initScheduledLives, notifyBattleInvite, notifyFollowersLive, recordBattleResult } from "../utils/community-client";
   import { Capacitor } from "@capacitor/core";
   import { NativeBiometric } from "@capgo/capacitor-native-biometric";
@@ -1239,7 +1239,7 @@ export const prerender = false;
     const listEl2 = document.getElementById("mod-list");
     if (listEl2) {
       listEl2.textContent = moderators.size
-        ? `🛡️ Moderátorok: ${[...moderators].map((id) => "@" + publicUsername(id)).join(", ")}`
+        ? `🛡️ Moderátorok: ${[...moderators].map((id) => publicDisplayName(null, id)).join(", ")}`
         : "Még nincs kijelölt moderátor ebben az adásban.";
     }
     const box = document.getElementById("mod-participants");

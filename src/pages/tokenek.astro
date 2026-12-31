@@ -2,7 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import { fetchPointsLeaderboard } from "../utils/community";
-import { publicDisplayName, publicUsername } from "../utils/privacy";
+import { publicDisplayName } from "../utils/privacy";
 import { isSupabaseConfigured } from "../utils/database";
 
 export const prerender = false;
@@ -49,7 +49,7 @@ const leaderboard = await fetchPointsLeaderboard();
         <div class="min-w-0 flex-1">
           <a href={`/profile/${encodeURIComponent(entry.profile.username)}`} class="font-bold text-purple-300 hover:underline">
             {publicDisplayName(entry.profile.display_name, entry.profile.username)}
-            <span class="ml-2 font-normal text-purple-300/60">@{publicUsername(entry.profile.username, entry.profile.display_name)}</span>
+            
           </a>
           <p class="mt-1 text-sm text-purple-200/70">
             {entry.postCount} bejegyzés · {entry.likesReceived} kapott kedvelés

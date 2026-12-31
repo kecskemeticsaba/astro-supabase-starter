@@ -344,7 +344,7 @@ export async function initNameGate(): Promise<void> {
         class="mt-1 w-full rounded-2xl border border-purple-500/60 bg-purple-950/70 px-4 py-3 text-white placeholder:text-purple-300/50 focus:border-fuchsia-400 focus:outline-none" />
       <label class="mt-4 block font-bold text-purple-100" for="vybe-name-username">Felhasználónév *</label>
       <div class="mt-1 flex items-center rounded-2xl border border-purple-500/60 bg-purple-950/70 px-4 focus-within:border-fuchsia-400">
-        <span class="font-black text-fuchsia-300">@</span>
+        
         <input id="vybe-name-username" type="text" maxlength="30" autocomplete="username"
           placeholder="Pl. Csába" value="${escapeHtml(usernamePrefill)}"
           class="w-full bg-transparent px-1 py-3 text-white placeholder:text-purple-300/50 focus:outline-none" />
@@ -407,7 +407,7 @@ export async function initNameGate(): Promise<void> {
         saveBtn.disabled = false
         saveBtn.textContent = 'Mentés, mehetünk tovább ⚡'
       }
-      return fail(`A @${username} felhasználónév már foglalt. Válassz másikat.`)
+      return fail(`A(z) ${username} felhasználónév már foglalt. Válassz másikat.`)
     }
     const { error: saveError } = await client
       .from('profiles')
@@ -421,7 +421,7 @@ export async function initNameGate(): Promise<void> {
       const duplicate = /duplicate|unique|already exists/i.test(saveError.message)
       return fail(
         duplicate
-          ? `A @${username} felhasználónév már foglalt. Válassz másikat.`
+          ? `A(z) ${username} felhasználónév már foglalt. Válassz másikat.`
           : `Mentés nem sikerült: ${saveError.message}`,
       )
     }
@@ -879,7 +879,7 @@ export function initProfileEdit(): void {
       return showMsg('msg', 'A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, szóköz, aláhúzás, pont vagy kötőjel lehet benne, és saját nevet válassz. Pontosan úgy jelenik meg, ahogy beírod.')
     }
     if (await usernameTaken(client, username, userId)) {
-      return showMsg('msg', `A @${username} felhasználónév már foglalt. Válassz másikat.`)
+      return showMsg('msg', `A(z) ${username} felhasználónév már foglalt. Válassz másikat.`)
     }
     let avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
     let cover_url = (el<HTMLInputElement>('profile-cover')?.value ?? '').trim() || null
@@ -1197,7 +1197,7 @@ export function initMyFollowers(): void {
               ${avatar}
               <div class="min-w-0 flex-1">
                 <a href="/profile/${encodeURIComponent(f.username)}" title="${escapeHtml(publicDisplayName(f.display_name, f.username))}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(publicDisplayName(f.display_name, f.username))}</a>
-                <span title="@${escapeHtml(publicUsername(f.username, f.display_name))}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(publicUsername(f.username, f.display_name))}</span>
+                
                 ${mutual ? '<p class="truncate text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
               </div>
             </div>
@@ -1436,7 +1436,7 @@ export function initStories(): void {
           <div class="mx-auto flex h-full w-full max-w-md flex-col justify-center p-3">
             <div class="mb-2 flex gap-1">${bars}</div>
             <div class="mb-2 flex items-center justify-between">
-              <p class="font-bold text-white">${escapeHtml(publicDisplayName(p?.display_name, p?.username, 'Tag'))} <span class="font-normal text-white/60">@${escapeHtml(publicUsername(p?.username, p?.display_name))}</span></p>
+              <p class="font-bold text-white">${escapeHtml(publicDisplayName(p?.display_name, p?.username, 'Tag'))}</p>
               <button type="button" id="story-close" class="rounded-full bg-white/15 px-3 py-1 font-bold text-white">✕</button>
             </div>
             <div id="story-media" class="relative overflow-hidden rounded-2xl bg-black">
@@ -1889,7 +1889,7 @@ export function initScheduledLives(onStart: (kind: 'live' | 'battle', title: str
       card.innerHTML = `
         <div class="min-w-0 flex-1 basis-52">
           <p class="truncate font-bold text-purple-50">${live.kind === 'battle' ? '⚔️' : '📡'} ${escapeHtml(live.title)}</p>
-          <p class="text-sm text-purple-300/80">${escapeHtml(hostName)}${host?.username ? ` (@${escapeHtml(publicUsername(host.username, host.display_name))})` : ''} · 📅 ${escapeHtml(whenText)}</p>
+          <p class="text-sm text-purple-300/80">${escapeHtml(hostName)} · 📅 ${escapeHtml(whenText)}</p>
         </div>
         <div class="flex flex-wrap gap-2"></div>`
       const actions = card.querySelector('div:last-child') as HTMLElement
@@ -2090,7 +2090,7 @@ export function initBattleInviteList(): void {
                     ${avatar}
                     <div class="min-w-0 flex-1">
                       <a href="/profile/${encodeURIComponent(m.username)}" title="${escapeHtml(name)}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(name)}</a>
-                      <span title="@${escapeHtml(publicUsername(m.username, m.display_name))}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(publicUsername(m.username, m.display_name))}</span>
+                      
                     </div>
                   </div>
                   <button type="button" class="battle-invite-btn mt-3 w-full rounded-full bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_12px_rgba(217,70,239,0.45)] transition hover:from-fuchsia-500 hover:to-purple-500 active:scale-[0.99] disabled:opacity-60" data-profile-id="${m.id}" data-name="${escapeHtml(name)}">⚔️ Meghívom párbajra</button>
@@ -2616,7 +2616,7 @@ export function initMessages(): void {
       app.innerHTML = `
         <div class="mb-3 flex items-center gap-3">
           <a href="/uzenetek" class="rounded-full border border-purple-500/60 px-3 py-1 text-sm font-bold text-purple-200">← Vissza</a>
-          <a href="/profile/${encodeURIComponent(partner.username)}" class="font-black text-purple-100 hover:underline">${escapeHtml(publicDisplayName(partner.display_name, partner.username))} <span class="font-normal text-purple-300/60">@${escapeHtml(publicUsername(partner.username, partner.display_name))}</span></a>
+          <a href="/profile/${encodeURIComponent(partner.username)}" class="font-black text-purple-100 hover:underline">${escapeHtml(publicDisplayName(partner.display_name, partner.username))}</a>
         </div>
         <div id="chat-messages" class="mb-3 flex h-[52dvh] flex-col gap-2 overflow-y-auto rounded-2xl border border-purple-500/40 bg-purple-950/40 p-3"></div>
         <form id="chat-form" class="flex gap-2">
@@ -2728,7 +2728,7 @@ export function initMessages(): void {
             : '<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-950/80 text-lg">⚡</span>'
           return `<a href="/uzenetek?user=${encodeURIComponent(p.username)}" class="flex items-center gap-3 rounded-xl border ${count > 0 ? 'border-fuchsia-400/70 bg-purple-900/50' : 'border-purple-500/40 bg-purple-950/60'} p-3 hover:border-fuchsia-400">
             ${avatar}
-            <span class="min-w-0 flex-1 font-bold text-purple-100">${escapeHtml(publicDisplayName(p.display_name, p.username))} <span class="font-normal text-purple-300/60">@${escapeHtml(publicUsername(p.username, p.display_name))}</span></span>
+            <span class="min-w-0 flex-1 font-bold text-purple-100">${escapeHtml(publicDisplayName(p.display_name, p.username))}</span>
             ${count > 0 ? `<span class="rounded-full bg-fuchsia-600 px-2 py-0.5 text-xs font-black text-white">${count} új</span>` : '<span class="text-purple-300/60">💬</span>'}
           </a>`
         })
@@ -2839,7 +2839,7 @@ function searchPostCardHtml(post: SearchPost): string {
     <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
       <a href="${authorHref}" class="flex items-center gap-2 font-bold text-purple-300 hover:underline">
         ${avatar}
-        <span>${escapeHtml(authorName)}${post.author?.username ? `<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(publicUsername(post.author.username, post.author.display_name))}</span>` : ''}</span>
+        <span>${escapeHtml(authorName)}</span>
       </a>
       <time class="text-sm text-purple-300/60">${escapeHtml(formatDate(post.created_at))}</time>
     </header>
@@ -2877,7 +2877,7 @@ function searchMemberHtml(member: SearchProfile): string {
     <div class="flex items-center gap-4">
       ${avatar}
       <div class="min-w-0 flex-1">
-        <a href="/profile/${encodeURIComponent(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(publicDisplayName(member.display_name, member.username))}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(publicUsername(member.username, member.display_name))}</span></a>
+        <a href="/profile/${encodeURIComponent(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(publicDisplayName(member.display_name, member.username))}</a>
         ${member.bio ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(member.bio)}</p>` : ''}
       </div>
       <button type="button" class="follow-btn tesla-btn shrink-0" data-profile-id="${member.id}" data-following="false">Követés</button>
@@ -3198,7 +3198,7 @@ export function initVideoCreator(): void {
         .select('username, display_name')
         .eq('id', post.author_id)
         .maybeSingle()
-      originalAuthor = author?.username ? `@${publicUsername(author.username, author.display_name)}` : publicDisplayName(author?.display_name, author?.username)
+      originalAuthor = publicDisplayName(author?.display_name, author?.username)
       const box = el<HTMLElement>('vc-mode-box')
       box?.classList.remove('hidden')
       el<HTMLElement>('vc-music-section')?.classList.add('hidden')

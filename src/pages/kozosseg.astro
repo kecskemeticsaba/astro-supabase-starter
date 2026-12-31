@@ -2,7 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import { fetchMembers } from "../utils/community";
-import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
+import { maskEmailsInText, publicDisplayName } from "../utils/privacy";
 import { isSupabaseConfigured } from "../utils/database";
 
 export const prerender = false;
@@ -47,7 +47,7 @@ const members = await fetchMembers();
           <div class="min-w-0 flex-1">
             <a href={`/profile/${encodeURIComponent(member.username)}`} class="font-bold text-purple-300 hover:underline">
               {publicDisplayName(member.display_name, member.username)}
-              <span class="ml-2 font-normal text-purple-300/60">@{publicUsername(member.username, member.display_name)}</span>
+              
             </a>
             {member.bio && <p class="mt-1 break-words text-sm text-purple-200/80">{maskEmailsInText(member.bio)}</p>}
           </div>

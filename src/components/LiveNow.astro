@@ -23,7 +23,7 @@
 
 <script>
   import { getSupabase } from "../utils/database";
-  import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
+  import { maskEmailsInText, publicDisplayName } from "../utils/privacy";
 
   interface LiveRoom {
     room: string;
@@ -36,7 +36,7 @@
   const section = document.getElementById("vybe-live-now");
   const list = document.getElementById("vybe-live-now-list");
   // username -> { name, avatar }
-  const profileCache = new Map<string, { name: string; avatar: string; publicUser?: string }>();
+  const profileCache = new Map<string, { name: string; avatar: string }>();
   let lastSignature = "";
 
   function escapeHtml(text: string) {
@@ -57,7 +57,6 @@
         if (row.username) {
           profileCache.set(row.username, {
             name: publicDisplayName(row.display_name, row.username),
-            publicUser: publicUsername(row.username, row.display_name),
             avatar: row.avatar_url || "",
           });
         }
@@ -95,7 +94,7 @@
               🔴 ${isBattle ? "ÉLŐ PÁRBAJ" : "ÉLŐ"}
             </span>
             <span class="block truncate font-black text-purple-100">${escapeHtml(name)}</span>
-            <span class="block truncate text-sm text-purple-300/80">@${escapeHtml(profile?.publicUser || publicUsername(r.host))} · ${status}</span>
+            <span class="block truncate text-sm text-purple-300/80">${status}</span>
             <span class="block text-sm text-purple-300/70">👁 ${r.participants} résztvevő</span>
           </span>
         </a>

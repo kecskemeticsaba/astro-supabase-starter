@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro'
+import { createClient } from '@supabase/supabase-js'
 import { getSupabase } from '../../utils/database'
 
 export const prerender = false
@@ -34,7 +35,9 @@ const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
  * Body: JSON { prompt, inputPath? } — átalakításhoz a kliens a képet
  * közvetlenül a tárhelyre tölti fel (<userId>/ai-jobs/input-….png), és
  * csak az útvonal utazik; base64 nem megy át a kéréseken (túl nagy volt).
- * Régi multipart/form-data (prompt + image fájl) tartalékként megmaradt.
+ * Régi multipart/form-data (prompt + image fájl) is működik: ilyenkor az
+ * indító tölti fel a képet service-role klienssel a tárhelyre, és a
+ * háttér-függvénynek csak az útvonal megy (base64 továbbítása 413-at adott).
  * Válasz: { jobId, resultPath, errorPath }
  */
 export const POST: APIRoute = async ({ request }) => {
@@ -62,8 +65,6 @@ export const POST: APIRoute = async ({ request }) => {
 
   let prompt = ''
   let inputPath: string | undefined
-  let imageBase64: string | undefined
-  let imageType: string | undefined
 
   const contentType = request.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
@@ -82,7 +83,8 @@ export const POST: APIRoute = async ({ request }) => {
       inputPath = body.inputPath
     }
   } else {
-    // Régi multipart út tartalékként (kép base64-ben utazik tovább).
+    // Régi multipart út: a képet itt töltjük fel a tárhelyre, hogy a
+    // háttér-függvénynek csak az útvonal menjen (base64 = 413).
     let form: FormData
     try {
       form = await request.formData()
@@ -104,8 +106,35 @@ export const POST: APIRoute = async ({ request }) => {
       if (image.size > MAX_IMAGE_BYTES) {
         return json({ error: 'A kép túl nagy: legfeljebb 10 MB lehet.' }, 400)
       }
-      imageBase64 = Buffer.from(await image.arrayBuffer()).toString('base64')
-      imageType = image.type
+      const supabaseUrl = readEnv('PUBLIC_SUPABASE_URL')
+      const serviceKey = readEnv('SUPABASE_SERVICE_ROLE_KEY')
+      if (!supabaseUrl || !serviceKey) {
+        console.error(
+          '[ai-image] Indítás hiba: hiányzó env a képfeltöltéshez:',
+          [!supabaseUrl && 'PUBLIC_SUPABASE_URL', !serviceKey && 'SUPABASE_SERVICE_ROLE_KEY']
+            .filter(Boolean)
+            .join(', '),
+        )
+        return json({ error: 'A kép feltöltése nem sikerült, próbáld újra.' }, 503)
+      }
+      const ext = image.type === 'image/png' ? 'png' : image.type === 'image/webp' ? 'webp' : 'jpg'
+      const uploadPath = `${userId}/ai-jobs/input-${Date.now()}.${ext}`
+      const admin = createClient(supabaseUrl, serviceKey)
+      const { error: uploadError } = await admin.storage
+        .from('post-media')
+        .upload(uploadPath, Buffer.from(await image.arrayBuffer()), {
+          contentType: image.type,
+          upsert: true,
+        })
+      if (uploadError) {
+        console.error(
+          '[ai-image] Bemeneti kép feltöltése sikertelen:',
+          uploadError.message,
+          `path=${uploadPath}`,
+        )
+        return json({ error: 'A kép feltöltése nem sikerült, próbáld újra.' }, 502)
+      }
+      inputPath = uploadPath
     }
   }
 
@@ -138,7 +167,7 @@ export const POST: APIRoute = async ({ request }) => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({ jobId, prompt, inputPath, imageBase64, imageType }),
+      body: JSON.stringify({ jobId, prompt, inputPath }),
     })
   } catch (err) {
     console.error(

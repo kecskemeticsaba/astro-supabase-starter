@@ -22,17 +22,20 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 /**
- * VYBE AI Segéd képkészítés / képátalakítás: OpenAI Images hívás
- * szerveroldalról. Csak bejelentkezett VYBE-tagnak (Supabase session
- * tokennel). A kulcs kizárólag az OPENAI_API_KEY környezeti változóból
- * jön (Netlify env), soha nem kerül a kódba.
+ * VYBE AI Segéd képkészítés / képátalakítás — indító végpont.
+ *
+ * A képkészítés tovább tart, mint a Netlify szinkron function 10 mp-es
+ * korlátja, ezért itt csak hitelesítünk és elindítjuk a háttér-függvényt
+ * (netlify/functions/ai-image-background.ts), ami az eredményt a Supabase
+ * Storage 'post-media' bucketbe menti:
+ *   ai-jobs/<userId>/<jobId>.png  vagy  .error.json
+ * Az oldal a visszaadott resultPath publikus URL-jét pollozza.
+ *
  * Body: multipart/form-data — prompt (szöveg), image (opcionális fájl).
- * Kép nélkül új kép készül (generations), képpel átalakítás (edits).
- * Válasz: { image: 'data:image/png;base64,...' }
+ * Válasz: { jobId, resultPath, errorPath }
  */
 export const POST: APIRoute = async ({ request }) => {
-  const apiKey = readEnv('OPENAI_API_KEY')
-  if (!apiKey) {
+  if (!readEnv('OPENAI_API_KEY')) {
     return json({ error: 'Az AI segéd még nincs bekapcsolva.', notConfigured: true }, 503)
   }
 
@@ -45,6 +48,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
   if (userError || !userData.user) return json({ error: 'A bejelentkezés lejárt, lépj be újra.' }, 401)
+  const userId = userData.user.id
 
   let form: FormData
   try {
@@ -59,6 +63,8 @@ export const POST: APIRoute = async ({ request }) => {
 
   const imageRaw = form.get('image')
   const image = imageRaw instanceof File && imageRaw.size > 0 ? imageRaw : null
+  let imageBase64: string | undefined
+  let imageType: string | undefined
   if (image) {
     if (!ALLOWED_TYPES.includes(image.type)) {
       return json({ error: 'Csak PNG, JPG vagy WEBP képet tudok átalakítani.' }, 400)
@@ -66,67 +72,34 @@ export const POST: APIRoute = async ({ request }) => {
     if (image.size > MAX_IMAGE_BYTES) {
       return json({ error: 'A kép túl nagy: legfeljebb 10 MB lehet.' }, 400)
     }
+    imageBase64 = Buffer.from(await image.arrayBuffer()).toString('base64')
+    imageType = image.type
   }
 
-  const model = readEnv('OPENAI_IMAGE_MODEL') ?? 'gpt-image-1'
+  const jobId = crypto.randomUUID()
+  const resultPath = `ai-jobs/${userId}/${jobId}.png`
+  const errorPath = `ai-jobs/${userId}/${jobId}.error.json`
 
-  let res: Response
+  // A háttér-függvény azonnal 202-vel válaszol, a munka utána fut.
+  const origin = new URL(request.url).origin
+  let startRes: Response
   try {
-    if (image) {
-      const upstream = new FormData()
-      upstream.append('model', model)
-      upstream.append('image[]', image, image.name || 'kep.png')
-      upstream.append('prompt', prompt)
-      upstream.append('size', '1024x1024')
-      upstream.append('quality', 'medium')
-      res = await fetch('https://api.openai.com/v1/images/edits', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}` },
-        body: upstream,
-      })
-    } else {
-      res = await fetch('https://api.openai.com/v1/images/generations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          prompt,
-          size: '1024x1024',
-          quality: 'medium',
-          n: 1,
-        }),
-      })
-    }
+    startRes = await fetch(`${origin}/.netlify/functions/ai-image-background`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ jobId, prompt, imageBase64, imageType }),
+    })
   } catch {
     return json({ error: 'A képkészítés most nem elérhető, próbáld újra kicsit később.' }, 502)
   }
-
-  const data = (await res.json().catch(() => null)) as {
-    data?: { b64_json?: string }[]
-    error?: { code?: string; message?: string; type?: string }
-  } | null
-
-  if (!res.ok) {
-    // A részletes hiba (kulcs, egyenleg) nem tartozik a tagra,
-    // csak a tartalom-moderációt jelezzük általánosan.
-    const code = data?.error?.code ?? ''
-    const message = data?.error?.message ?? ''
-    if (code === 'moderation_blocked' || /moderation|safety system/i.test(message)) {
-      return json({ error: 'Ezt a képet az AI nem készítheti el, próbálj más leírást.' }, 400)
-    }
-    return json(
-      { error: 'A képkészítés nem sikerült. Próbáld újra később, vagy szólj az adminnak.' },
-      502,
-    )
+  if (!startRes.ok) {
+    return json({ error: 'A képkészítés nem indult el, próbáld újra kicsit később.' }, 502)
   }
 
-  const b64 = data?.data?.[0]?.b64_json
-  if (!b64) return json({ error: 'Az AI nem adott vissza képet, próbáld újra.' }, 502)
-
-  return json({ image: `data:image/png;base64,${b64}` })
+  return json({ jobId, resultPath, errorPath })
 }
 
 /** Az oldal ezzel ellenőrzi, be van-e kapcsolva az AI segéd. */

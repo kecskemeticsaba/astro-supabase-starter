@@ -182,16 +182,27 @@ export const prerender = false;
     return div;
   }
 
-  function addResultActions(dataUrl: string, prompt: string) {
+  function addResultActions(imageUrl: string, prompt: string) {
     const row = document.createElement("div");
     row.className = "flex max-w-[85%] flex-wrap gap-2 self-start";
 
-    const download = document.createElement("a");
-    download.href = dataUrl;
-    download.download = "vybe-ai-kep.png";
+    const download = document.createElement("button");
+    download.type = "button";
     download.textContent = "⬇️ Letöltés";
     download.className =
       "rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-2 font-black text-purple-200";
+    download.addEventListener("click", async () => {
+      try {
+        const blob = await (await fetch(imageUrl)).blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "vybe-ai-kep.png";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch {
+        window.open(imageUrl, "_blank");
+      }
+    });
     row.appendChild(download);
 
     const publishBtn = document.createElement("button");
@@ -208,17 +219,12 @@ export const prerender = false;
         const { data: sessionData } = await client.auth.getSession();
         const userId = sessionData.session?.user.id;
         if (!userId) throw new Error("Jelentkezz be újra a közzétételhez.");
-        const blob = await (await fetch(dataUrl)).blob();
-        const path = `${userId}/${Date.now()}-ai.png`;
-        const { error: uploadError } = await client.storage
-          .from("post-media")
-          .upload(path, blob, { contentType: "image/png", cacheControl: "604800" });
-        if (uploadError) throw new Error(uploadError.message);
-        const mediaUrl = client.storage.from("post-media").getPublicUrl(path).data.publicUrl;
+        // A kép már fel van töltve a tárhelyre (ai-jobs/…), csak a
+        // bejegyzést kell létrehozni a meglévő publikus URL-lel.
         const { error } = await client.from("posts").insert({
           author_id: userId,
           content: "🎨 AI kép: " + prompt,
-          media_url: mediaUrl,
+          media_url: imageUrl,
           media_type: "image",
         });
         if (error) throw new Error(error.message);
@@ -264,6 +270,30 @@ export const prerender = false;
     }
   });
 
+  // A feltöltött képet lekicsinyítjük küldés előtt: a háttér-függvény
+  // kérésmérete korlátozott, és az AI-nak sem kell óriáskép.
+  async function compressForAi(file: File): Promise<File> {
+    if (file.size <= 1500 * 1024) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxSide = 1536;
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.85),
+      );
+      if (!blob) return file;
+      return new File([blob], "kep.jpg", { type: "image/jpeg" });
+    } catch {
+      return file;
+    }
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -291,20 +321,60 @@ export const prerender = false;
       try {
         const formData = new FormData();
         formData.append("prompt", text);
-        if (file) formData.append("image", file);
+        if (file) formData.append("image", await compressForAi(file));
         const res = await fetch("/api/ai-image", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
         const body = await res.json().catch(() => ({}));
-        working.remove();
-        if (!res.ok || !body.image) {
+        if (!res.ok || !body.resultPath) {
+          working.remove();
           addBubble(body.error || "Hiba történt, próbáld újra.", false);
         } else {
-          addImageBubble(body.image, false);
-          addResultActions(body.image, text);
-          clearPickedFile();
+          // A kép háttérben készül; 3 mp-enként nézzük, megvan-e már.
+          const client = getSupabase()!;
+          const resultUrl = client.storage.from("post-media").getPublicUrl(body.resultPath)
+            .data.publicUrl;
+          const errorUrl = body.errorPath
+            ? client.storage.from("post-media").getPublicUrl(body.errorPath).data.publicUrl
+            : null;
+          const started = Date.now();
+          let done = false;
+          while (!done && Date.now() - started < 3 * 60 * 1000) {
+            await new Promise((r) => setTimeout(r, 3000));
+            const secs = Math.round((Date.now() - started) / 1000);
+            working.textContent = `🎨 Képet készítek, ez eltarthat egy percig… (${secs} mp)`;
+            const bust = `?t=${Date.now()}`;
+            const imgRes = await fetch(resultUrl + bust).catch(() => null);
+            if (imgRes?.ok && (imgRes.headers.get("content-type") ?? "").startsWith("image/")) {
+              working.remove();
+              addImageBubble(resultUrl, false);
+              addResultActions(resultUrl, text);
+              clearPickedFile();
+              done = true;
+              break;
+            }
+            if (errorUrl) {
+              const errRes = await fetch(errorUrl + bust).catch(() => null);
+              if (errRes?.ok) {
+                const errBody = await errRes.json().catch(() => null);
+                if (errBody?.error) {
+                  working.remove();
+                  addBubble(errBody.error, false);
+                  done = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!done) {
+            working.remove();
+            addBubble(
+              "A képkészítés túl sokáig tartott. Próbáld újra kicsit később.",
+              false,
+            );
+          }
         }
       } catch {
         working.remove();

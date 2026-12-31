@@ -142,7 +142,7 @@ export const handler = async (event: {
   ): Promise<OpenAiResult> => {
     const res = await fetch(url, init)
     const data = (await res.json().catch(() => null)) as {
-      data?: { b64_json?: string }[]
+      data?: { b64_json?: string; url?: string }[]
       error?: { code?: string; message?: string }
     } | null
     if (!res.ok) {
@@ -153,7 +153,33 @@ export const handler = async (event: {
       )
       return { ok: false, b64: '', status: res.status, code, message }
     }
-    const b64 = data?.data?.[0]?.b64_json
+    let b64 = data?.data?.[0]?.b64_json ?? ''
+    if (!b64 && data?.data?.[0]?.url) {
+      // Egyes modellek (pl. dall-e-2 edits) csak URL-t adnak vissza;
+      // letöltjük a képet, hogy ugyanúgy a bucketbe kerülhessen.
+      try {
+        const imgRes = await fetch(data.data[0].url)
+        if (!imgRes.ok) {
+          console.error(
+            `[ai-image] Kép letöltési hiba (${label}): status=${imgRes.status}`,
+          )
+          return {
+            ok: false,
+            b64: '',
+            status: imgRes.status,
+            code: 'image_download_failed',
+            message: '',
+          }
+        }
+        b64 = Buffer.from(await imgRes.arrayBuffer()).toString('base64')
+      } catch (err) {
+        console.error(
+          `[ai-image] Kép letöltési hiba (${label}):`,
+          err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+        )
+        return { ok: false, b64: '', status: res.status, code: 'image_download_failed', message: '' }
+      }
+    }
     if (!b64) {
       console.error(`[ai-image] OpenAI üres válasz (${label}): status=${res.status}`)
       return { ok: false, b64: '', status: res.status, code: 'empty_response', message: '' }
@@ -266,7 +292,8 @@ export const handler = async (event: {
         )
         upstream.append('prompt', prompt)
         upstream.append('size', '1024x1024')
-        upstream.append('response_format', 'b64_json')
+        // response_format NEM küldhető: a dall-e-2 edits unknown_parameter
+        // hibával elutasítja; a válasz URL-jét a callOpenAi letölti.
         upstream.append('n', '1')
         result = await callOpenAi('edits/dall-e-2', 'https://api.openai.com/v1/images/edits', {
           method: 'POST',

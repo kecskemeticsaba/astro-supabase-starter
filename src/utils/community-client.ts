@@ -439,6 +439,45 @@ export async function initNameGate(): Promise<void> {
 export function initPostForm(): void {
   const form = el<HTMLFormElement>('post-form')
   if (!form) return
+  // Fájl előnézete kiválasztás után (kép kicsiben / fájlnév) + eltávolítás.
+  const fileInput = el<HTMLInputElement>('post-file')
+  const preview = el<HTMLElement>('post-file-preview')
+  if (fileInput && preview) {
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0] ?? null
+      preview.innerHTML = ''
+      if (!file) {
+        preview.classList.add('hidden')
+        preview.classList.remove('flex')
+        return
+      }
+      if (file.type.startsWith('image/')) {
+        const img = document.createElement('img')
+        img.src = URL.createObjectURL(file)
+        img.alt = 'Csatolt kép előnézete'
+        img.className = 'h-20 w-20 rounded-xl border border-purple-500/50 object-cover'
+        preview.appendChild(img)
+      }
+      const name = document.createElement('span')
+      name.className = 'min-w-0 flex-1 truncate text-sm text-purple-200'
+      name.textContent = file.type.startsWith('video/') ? `🎬 ${file.name}` : file.name
+      preview.appendChild(name)
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.textContent = '✕ Eltávolítás'
+      remove.className =
+        'shrink-0 rounded-full border border-purple-500/60 bg-purple-950/60 px-4 py-2 text-sm font-bold text-purple-100 active:scale-[0.98]'
+      remove.addEventListener('click', () => {
+        fileInput.value = ''
+        preview.innerHTML = ''
+        preview.classList.add('hidden')
+        preview.classList.remove('flex')
+      })
+      preview.appendChild(remove)
+      preview.classList.remove('hidden')
+      preview.classList.add('flex')
+    })
+  }
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
     const client = await requireClient()

@@ -271,6 +271,13 @@ export const handler = async (event: {
       const inputBytes = bytes
       const fileName =
         imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg'
+      // Erős átalakítási utasítás: a nyers (gyakran magyar, rövid) prompttal
+      // a modell hajlamos szinte változatlanul visszaadni a képet.
+      const editPrompt =
+        `Edit this photo as instructed: ${prompt}. ` +
+        'Keep the person, their face, pose and clothing recognizable and unchanged. ' +
+        'Actually change the scene/background as described — do not return the original photo unchanged. ' +
+        'Make the requested elements clearly visible, photorealistic, high quality.'
       const editWith = (editModel: string, withQuality: boolean) => {
         const upstream = new FormData()
         upstream.append('model', editModel)
@@ -279,9 +286,9 @@ export const handler = async (event: {
           new Blob([new Uint8Array(inputBytes)], { type: imageType }),
           fileName,
         )
-        upstream.append('prompt', prompt)
+        upstream.append('prompt', editPrompt)
         upstream.append('size', '1024x1024')
-        if (withQuality) upstream.append('quality', 'medium')
+        if (withQuality) upstream.append('quality', 'high')
         return callOpenAi(
           `edits/${editModel}${withQuality ? '' : ' (quality nélkül)'}`,
           'https://api.openai.com/v1/images/edits',

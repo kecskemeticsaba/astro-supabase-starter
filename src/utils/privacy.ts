@@ -35,6 +35,24 @@ function emailDerived(
   return { derived: false, suffix }
 }
 
+/**
+ * Kötelező név-megadás kell-e? Igen, ha a tag még nem választott saját
+ * nevet: a megjelenő név üres vagy az alapértelmezett „VYBE tag”, a
+ * felhasználónév az automatikus `vybe_<8 hex>` minta, vagy a név még az
+ * e-mail címből képzett (régi profilok). Aki már egyedi nevet állított
+ * be, azt nem zavarjuk.
+ */
+export function needsNameSetup(
+  displayName: string | null | undefined,
+  username: string | null | undefined,
+): boolean {
+  const display = (displayName ?? '').trim()
+  const user = (username ?? '').trim()
+  if (!display || display.toLowerCase() === 'vybe tag') return true
+  if (!user || /^vybe_[0-9a-f]{8}$/i.test(user)) return true
+  return emailDerived(display, user).derived
+}
+
 /** Más felhasználóknak mutatható név: e-mail-eredetű név helyett „VYBE tag”. */
 export function publicDisplayName(
   displayName: string | null | undefined,

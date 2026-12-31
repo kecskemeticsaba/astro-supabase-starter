@@ -3,7 +3,7 @@
 // (see supabase/migrations) only lets a signed-in user act as themselves.
 import { getSupabase, isSupabaseConfigured } from './database'
 import { slugify, formatDate } from './community'
-import { maskEmailsInText, publicDisplayName, publicUsername } from './privacy'
+import { maskEmailsInText, needsNameSetup, publicDisplayName, publicUsername } from './privacy'
 import {
   extractYouTubeId,
   extractTikTokId,
@@ -272,6 +272,163 @@ export async function initHeaderAuth(): Promise<void> {
   }
   render()
   window.addEventListener('vybe-lang-change', render)
+}
+
+/**
+ * Kötelező név-megadás: bejelentkezés után, ha a profil még az
+ * alapértelmezett „VYBE tag” / `vybe_<8 hex>` nevet viseli (vagy a régi,
+ * e-mailből képzett nevet), nem bezárható modal kéri a megjelenő nevet és
+ * a felhasználónevet. Amíg nincs megadva, minden fő oldalon megjelenik;
+ * kijelentkezni a modalból is lehet, hogy senki ne ragadjon be.
+ * Aki már egyedi nevet állított be, azt nem zavarja.
+ */
+let nameGateStarted = false
+export async function initNameGate(): Promise<void> {
+  if (nameGateStarted) return
+  nameGateStarted = true
+  const excluded = ['/auth', '/zdon', '/privacy', '/fiok-torlese', '/gyermekbiztonsag', '/bejelentes']
+  if (excluded.some((p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`))) return
+  const client = getSupabase()
+  if (!client) return
+  const { data } = await client.auth.getUser()
+  if (!data.user) return
+  const userId = data.user.id
+  await ensureProfile(client, userId, data.user.email)
+  const { data: profile, error } = await client
+    .from('profiles')
+    .select('username,display_name')
+    .eq('id', userId)
+    .single()
+  // Hálózati hiba esetén nem zárjuk ki a tagot; következő oldalon újra próbáljuk.
+  if (error || !profile) return
+  if (!needsNameSetup(profile.display_name, profile.username)) return
+  if (document.getElementById('vybe-name-gate')) return
+
+  // Csak már saját (nem alapértelmezett, nem e-mail-eredetű) értéket töltünk elő.
+  const displayPrefill =
+    profile.display_name &&
+    publicDisplayName(profile.display_name, profile.username) === profile.display_name.trim()
+      ? profile.display_name.trim()
+      : ''
+  const usernamePrefill =
+    profile.username &&
+    /^[a-z0-9_]{3,30}$/.test(profile.username) &&
+    publicUsername(profile.username, profile.display_name) === profile.username
+      ? profile.username
+      : ''
+
+  const overlay = document.createElement('div')
+  overlay.id = 'vybe-name-gate'
+  overlay.className =
+    'fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#120A24]/95 p-4 backdrop-blur'
+  overlay.setAttribute('role', 'dialog')
+  overlay.setAttribute('aria-modal', 'true')
+  overlay.setAttribute('aria-labelledby', 'vybe-name-gate-title')
+  overlay.innerHTML = `
+    <form id="vybe-name-gate-form" class="tesla-card my-auto w-full max-w-md text-left">
+      <h2 id="vybe-name-gate-title" class="text-center text-2xl font-black text-white">👤 Add meg a neved</h2>
+      <p class="mt-2 text-center text-sm text-purple-200">
+        A VYBE-on minden tagnak saját neve van. Add meg, hogyan lássanak a többiek —
+        e-mail címet nem használhatsz névként.
+      </p>
+      <label class="mt-5 block font-bold text-purple-100" for="vybe-name-display">Megjelenő név *</label>
+      <input id="vybe-name-display" type="text" maxlength="50" autocomplete="name"
+        placeholder="Pl. Csaba" value="${escapeHtml(displayPrefill)}"
+        class="mt-1 w-full rounded-2xl border border-purple-500/60 bg-purple-950/70 px-4 py-3 text-white placeholder:text-purple-300/50 focus:border-fuchsia-400 focus:outline-none" />
+      <label class="mt-4 block font-bold text-purple-100" for="vybe-name-username">Felhasználónév *</label>
+      <div class="mt-1 flex items-center rounded-2xl border border-purple-500/60 bg-purple-950/70 px-4 focus-within:border-fuchsia-400">
+        <span class="font-black text-fuchsia-300">@</span>
+        <input id="vybe-name-username" type="text" maxlength="30" autocomplete="username"
+          placeholder="felhasznalonev" value="${escapeHtml(usernamePrefill)}"
+          class="w-full bg-transparent px-1 py-3 text-white placeholder:text-purple-300/50 focus:outline-none" />
+      </div>
+      <p class="mt-1 text-xs text-purple-300/80">Kisbetű, szám és aláhúzás, legalább 3 karakter. Ez lesz a profilod címe is.</p>
+      <p id="vybe-name-gate-msg" class="mt-3 hidden font-bold"></p>
+      <button id="vybe-name-gate-save" type="submit" class="tesla-btn mt-5 w-full">Mentés, mehetünk tovább ⚡</button>
+      <button id="vybe-name-gate-signout" type="button"
+        class="mt-3 w-full rounded-full border border-purple-500/60 px-6 py-2 font-bold text-purple-200">
+        🚪 Kijelentkezés
+      </button>
+    </form>`
+  document.body.appendChild(overlay)
+  document.body.style.overflow = 'hidden'
+
+  const form = el<HTMLFormElement>('vybe-name-gate-form')
+  const displayInput = el<HTMLInputElement>('vybe-name-display')
+  const usernameInput = el<HTMLInputElement>('vybe-name-username')
+  const saveBtn = el<HTMLButtonElement>('vybe-name-gate-save')
+  let usernameTouched = Boolean(usernamePrefill)
+  usernameInput?.addEventListener('input', () => {
+    usernameTouched = true
+    usernameInput.value = usernameInput.value.toLowerCase().replace(/[^a-z0-9_]/g, '')
+  })
+  displayInput?.addEventListener('input', () => {
+    if (usernameTouched || !usernameInput) return
+    usernameInput.value = slugify(displayInput.value).replace(/-/g, '_').slice(0, 30)
+  })
+  window.setTimeout(() => (displayPrefill ? usernameInput : displayInput)?.focus(), 50)
+
+  el<HTMLButtonElement>('vybe-name-gate-signout')?.addEventListener('click', async () => {
+    try {
+      await client.auth.signOut()
+    } finally {
+      window.location.href = '/auth'
+    }
+  })
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const displayName = (displayInput?.value ?? '').trim()
+    const username = (usernameInput?.value ?? '').trim().toLowerCase()
+    const fail = (text: string): void => showMsg('vybe-name-gate-msg', text)
+    if (displayName.includes('@') || username.includes('@')) {
+      return fail('E-mail címet nem használhatsz névként. Adj meg egy saját nevet.')
+    }
+    if (displayName.length < 2) return fail('Adj meg egy megjelenő nevet (legalább 2 karakter).')
+    if (displayName.toLowerCase() === 'vybe tag') return fail('Válassz saját nevet a „VYBE tag” helyett.')
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+      return fail('A felhasználónév legalább 3 karakter legyen, csak kisbetű, szám és aláhúzás lehet benne.')
+    }
+    if (/^vybe_[0-9a-f]{8}$/.test(username)) return fail('Válassz saját felhasználónevet az automatikus helyett.')
+    if (saveBtn) {
+      saveBtn.disabled = true
+      saveBtn.textContent = 'Mentés…'
+    }
+    // Egyediség: foglalt-e a felhasználónév egy másik tagnál?
+    const { data: taken } = await client
+      .from('profiles')
+      .select('id')
+      .eq('username', username)
+      .neq('id', userId)
+      .maybeSingle()
+    if (taken) {
+      if (saveBtn) {
+        saveBtn.disabled = false
+        saveBtn.textContent = 'Mentés, mehetünk tovább ⚡'
+      }
+      return fail(`A @${username} felhasználónév már foglalt. Válassz másikat.`)
+    }
+    const { error: saveError } = await client
+      .from('profiles')
+      .update({ display_name: displayName, username })
+      .eq('id', userId)
+    if (saveError) {
+      if (saveBtn) {
+        saveBtn.disabled = false
+        saveBtn.textContent = 'Mentés, mehetünk tovább ⚡'
+      }
+      const duplicate = /duplicate|unique|already exists/i.test(saveError.message)
+      return fail(
+        duplicate
+          ? `A @${username} felhasználónév már foglalt. Válassz másikat.`
+          : `Mentés nem sikerült: ${saveError.message}`,
+      )
+    }
+    overlay.remove()
+    document.body.style.overflow = ''
+    // Frissítés, hogy a fejlécben és mindenhol az új név látszódjon.
+    window.location.reload()
+  })
 }
 
 /** Create-post form. data-group-id (optional) posts into a group.
@@ -710,7 +867,16 @@ export function initProfileEdit(): void {
     const username = (el<HTMLInputElement>('profile-username')?.value ?? '').trim().toLowerCase()
     const display_name = (el<HTMLInputElement>('profile-display-name')?.value ?? '').trim() || null
     const bio = (el<HTMLTextAreaElement>('profile-bio')?.value ?? '').trim() || null
-    if (!username) return showMsg('msg', 'Adj meg egy felhasználónevet.')
+    // A név kötelező itt is: e-mail cím nem lehet név, üres név nem menthető.
+    if ((display_name ?? '').includes('@') || username.includes('@')) {
+      return showMsg('msg', 'E-mail címet nem használhatsz névként. Adj meg egy saját nevet.')
+    }
+    if (!display_name || display_name.length < 2 || display_name.toLowerCase() === 'vybe tag') {
+      return showMsg('msg', 'Adj meg egy megjelenő nevet (legalább 2 karakter, saját név).')
+    }
+    if (!/^[a-z0-9_]{3,30}$/.test(username) || /^vybe_[0-9a-f]{8}$/.test(username)) {
+      return showMsg('msg', 'A felhasználónév legalább 3 karakter legyen, csak kisbetű, szám és aláhúzás lehet benne, és saját nevet válassz.')
+    }
     let avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
     let cover_url = (el<HTMLInputElement>('profile-cover')?.value ?? '').trim() || null
     const uploadPhoto = async (fileId: string, label: string): Promise<string | null> => {

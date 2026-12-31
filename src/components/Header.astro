@@ -35,7 +35,7 @@ import CategoryChips from "./CategoryChips.astro";
 </header>
 
 <script>
-  import { initHeaderAuth, initNotificationBadge, initPushNotifications, initLightbox, initPostActions, initPostExtras } from "../utils/community-client";
+  import { initHeaderAuth, initNameGate, initNotificationBadge, initPushNotifications, initLightbox, initPostActions, initPostExtras } from "../utils/community-client";
   import { initLanguage } from "../utils/i18n";
   initLanguage();
   // A képnagyító fusson először, hogy semmilyen más init hibája ne akadályozza.
@@ -43,6 +43,8 @@ import CategoryChips from "./CategoryChips.astro";
   try { initPostActions(); } catch { /* szerkesztés/törlés nélkül is működik az oldal */ }
   try { initPostExtras(); } catch { /* mentés/megosztás nélkül is működik az oldal */ }
   initHeaderAuth();
+  // Kötelező név-megadás, ha a profil még alapértelmezett nevet visel.
+  try { initNameGate(); } catch { /* névkapu nélkül is működik az oldal */ }
   initNotificationBadge();
   initPushNotifications();
 </script>

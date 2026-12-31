@@ -190,8 +190,28 @@ export const handler = async (event: {
   const isModeration = (r: OpenAiResult) =>
     !r.ok && (r.code === 'moderation_blocked' || /moderation|safety system/i.test(r.message))
 
+  // A quality paramétert elutasító hiba (pl. unknown_parameter /
+  // invalid_value a quality mezőre): ilyenkor ugyanaz a modell
+  // quality nélkül is megpróbálandó, mielőtt tovább lépnénk.
+  const isQualityError = (r: OpenAiResult) =>
+    !r.ok && /quality/i.test(r.message)
+
   try {
-    const model = readEnv('OPENAI_IMAGE_MODEL') ?? 'gpt-image-1'
+    // Próbálkozási sorrend az ellenőrzött OpenAI fiókban elérhető
+    // képmodellekre (gpt-image-1 és dall-e-2/3 „does not exist” hibát ad).
+    // Az OPENAI_IMAGE_MODEL env, ha be van állítva, elsőként fut.
+    const envModel = readEnv('OPENAI_IMAGE_MODEL')
+    const models = [
+      ...new Set(
+        [
+          envModel,
+          'gpt-image-2',
+          'chatgpt-image-latest',
+          'gpt-image-1.5',
+          'gpt-image-1',
+        ].filter((m): m is string => Boolean(m)),
+      ),
+    ]
 
     // Bemeneti kép átalakításhoz: elsődlegesen a tárhelyről töltjük le
     // (inputPath), a régi imageBase64 csak tartalék.
@@ -251,7 +271,7 @@ export const handler = async (event: {
       const inputBytes = bytes
       const fileName =
         imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg'
-      const editWith = (editModel: string) => {
+      const editWith = (editModel: string, withQuality: boolean) => {
         const upstream = new FormData()
         upstream.append('model', editModel)
         upstream.append(
@@ -261,50 +281,29 @@ export const handler = async (event: {
         )
         upstream.append('prompt', prompt)
         upstream.append('size', '1024x1024')
-        upstream.append('quality', 'medium')
-        return callOpenAi(`edits/${editModel}`, 'https://api.openai.com/v1/images/edits', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}` },
-          body: upstream,
-        })
-      }
-      result = await editWith(model)
-      if (!result.ok && !isModeration(result) && model !== 'gpt-image-1-mini') {
-        // Tartalék: ha a gpt-image-1 nem elérhető (pl. szervezeti
-        // ellenőrzés hiányában „does not exist”), a mini következik.
-        result = await editWith('gpt-image-1-mini')
-      }
-      if (
-        !result.ok &&
-        !isModeration(result) &&
-        imageType === 'image/png' &&
-        inputBytes.length < 4 * 1024 * 1024
-      ) {
-        // Végső tartalék: dall-e-2 szervezeti ellenőrzés nélkül is elérhető,
-        // de csak négyzetes PNG-t fogad el (a kliens ilyet küld), max 4 MB,
-        // és a mező neve egyes számban 'image', quality paraméter nélkül.
-        const upstream = new FormData()
-        upstream.append('model', 'dall-e-2')
-        upstream.append(
-          'image',
-          new Blob([new Uint8Array(inputBytes)], { type: 'image/png' }),
-          'kep.png',
+        if (withQuality) upstream.append('quality', 'medium')
+        return callOpenAi(
+          `edits/${editModel}${withQuality ? '' : ' (quality nélkül)'}`,
+          'https://api.openai.com/v1/images/edits',
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}` },
+            body: upstream,
+          },
         )
-        upstream.append('prompt', prompt)
-        upstream.append('size', '1024x1024')
-        // response_format NEM küldhető: a dall-e-2 edits unknown_parameter
-        // hibával elutasítja; a válasz URL-jét a callOpenAi letölti.
-        upstream.append('n', '1')
-        result = await callOpenAi('edits/dall-e-2', 'https://api.openai.com/v1/images/edits', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}` },
-          body: upstream,
-        })
+      }
+      result = { ok: false, b64: '', status: 0, code: '', message: '' }
+      for (const editModel of models) {
+        result = await editWith(editModel, true)
+        if (!result.ok && !isModeration(result) && isQualityError(result)) {
+          result = await editWith(editModel, false)
+        }
+        if (result.ok || isModeration(result)) break
       }
     } else {
-      const generateWith = (genModel: string, extra: Record<string, unknown>) =>
+      const generateWith = (genModel: string, withQuality: boolean) =>
         callOpenAi(
-          `generations/${genModel}`,
+          `generations/${genModel}${withQuality ? '' : ' (quality nélkül)'}`,
           'https://api.openai.com/v1/images/generations',
           {
             method: 'POST',
@@ -312,16 +311,22 @@ export const handler = async (event: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${apiKey}`,
             },
-            body: JSON.stringify({ model: genModel, prompt, size: '1024x1024', n: 1, ...extra }),
+            body: JSON.stringify({
+              model: genModel,
+              prompt,
+              size: '1024x1024',
+              n: 1,
+              ...(withQuality ? { quality: 'medium' } : {}),
+            }),
           },
         )
-      result = await generateWith(model, { quality: 'medium' })
-      if (!result.ok && !isModeration(result) && model !== 'dall-e-3') {
-        // Tartalék: dall-e-3 szervezeti ellenőrzés nélkül is elérhető.
-        result = await generateWith('dall-e-3', {
-          quality: 'standard',
-          response_format: 'b64_json',
-        })
+      result = { ok: false, b64: '', status: 0, code: '', message: '' }
+      for (const genModel of models) {
+        result = await generateWith(genModel, true)
+        if (!result.ok && !isModeration(result) && isQualityError(result)) {
+          result = await generateWith(genModel, false)
+        }
+        if (result.ok || isModeration(result)) break
       }
     }
 

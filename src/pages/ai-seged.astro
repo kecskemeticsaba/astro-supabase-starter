@@ -10,8 +10,25 @@ export const prerender = false;
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🤖 VYBE AI Segéd</h1>
   <p class="mb-6 text-purple-300/70">
-    Kérdezz bátran az AI segédtől: ötlet, szöveg, tanács — magyarul válaszol.
+    Kérdezz bátran az AI segédtől: ötlet, szöveg, tanács — magyarul válaszol. Vagy készíttess vele képet!
   </p>
+
+  <div class="mb-4 flex gap-2">
+    <button
+      id="ai-mode-chat"
+      type="button"
+      class="flex-1 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 font-black text-white shadow-[0_0_18px_rgba(192,38,211,0.5)]"
+    >
+      💬 Beszélgetés
+    </button>
+    <button
+      id="ai-mode-image"
+      type="button"
+      class="flex-1 rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200"
+    >
+      🎨 Kép készítés / átalakítás
+    </button>
+  </div>
 
   <p id="ai-status" class="mb-4 hidden rounded-2xl border border-purple-500/40 bg-purple-950/60 px-4 py-3 text-purple-200"></p>
 
@@ -22,6 +39,29 @@ export const prerender = false;
     <div class="max-w-[85%] self-start rounded-2xl rounded-bl-md bg-purple-800/70 px-4 py-3 text-purple-50">
       Szia! Én vagyok a VYBE AI Segéd. 🤖 Miben segítsek?
     </div>
+  </div>
+
+  <div id="ai-image-tools" class="mb-3 hidden">
+    <div class="flex items-center gap-3">
+      <label
+        for="ai-file"
+        class="cursor-pointer rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200"
+      >
+        📷 Kép feltöltése
+      </label>
+      <input id="ai-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+      <div id="ai-preview-wrap" class="hidden items-center gap-2">
+        <img id="ai-preview" alt="Feltöltött kép" class="h-14 w-14 rounded-xl object-cover" />
+        <button
+          id="ai-remove-file"
+          type="button"
+          class="rounded-xl border border-purple-500/50 bg-purple-950/70 px-3 py-2 text-sm font-bold text-purple-200"
+        >
+          ✖ Eltávolítás
+        </button>
+      </div>
+    </div>
+    <p class="mt-2 text-xs text-purple-300/60">A képkészítés az admin OpenAI egyenlegéből fizetődik.</p>
   </div>
 
   <form id="ai-form" class="flex items-end gap-2">
@@ -48,12 +88,68 @@ export const prerender = false;
 
   type ChatMessage = { role: "user" | "assistant"; content: string };
   const history: ChatMessage[] = [];
+  let mode: "chat" | "image" = "chat";
+  let pickedFile: File | null = null;
 
   const box = document.getElementById("ai-messages") as HTMLDivElement;
   const form = document.getElementById("ai-form") as HTMLFormElement;
   const input = document.getElementById("ai-input") as HTMLTextAreaElement;
   const sendBtn = document.getElementById("ai-send") as HTMLButtonElement;
   const status = document.getElementById("ai-status") as HTMLParagraphElement;
+  const modeChatBtn = document.getElementById("ai-mode-chat") as HTMLButtonElement;
+  const modeImageBtn = document.getElementById("ai-mode-image") as HTMLButtonElement;
+  const imageTools = document.getElementById("ai-image-tools") as HTMLDivElement;
+  const fileInput = document.getElementById("ai-file") as HTMLInputElement;
+  const previewWrap = document.getElementById("ai-preview-wrap") as HTMLDivElement;
+  const preview = document.getElementById("ai-preview") as HTMLImageElement;
+  const removeFileBtn = document.getElementById("ai-remove-file") as HTMLButtonElement;
+
+  const ACTIVE =
+    "flex-1 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 font-black text-white shadow-[0_0_18px_rgba(192,38,211,0.5)]";
+  const INACTIVE =
+    "flex-1 rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200";
+
+  function setMode(next: "chat" | "image") {
+    mode = next;
+    modeChatBtn.className = mode === "chat" ? ACTIVE : INACTIVE;
+    modeImageBtn.className = mode === "image" ? ACTIVE : INACTIVE;
+    imageTools.classList.toggle("hidden", mode !== "image");
+    input.placeholder =
+      mode === "image"
+        ? "Írd le, milyen képet készítsek — vagy tölts fel egy képet, és írd le, hogyan alakítsam át…"
+        : "Írd ide a kérdésed…";
+    input.focus();
+  }
+  modeChatBtn.addEventListener("click", () => setMode("chat"));
+  modeImageBtn.addEventListener("click", () => setMode("image"));
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0] ?? null;
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      showStatus("Csak PNG, JPG vagy WEBP képet tudok átalakítani.");
+      fileInput.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showStatus("A kép túl nagy: legfeljebb 10 MB lehet.");
+      fileInput.value = "";
+      return;
+    }
+    pickedFile = file;
+    preview.src = URL.createObjectURL(file);
+    previewWrap.classList.remove("hidden");
+    previewWrap.classList.add("flex");
+  });
+
+  function clearPickedFile() {
+    pickedFile = null;
+    fileInput.value = "";
+    preview.removeAttribute("src");
+    previewWrap.classList.add("hidden");
+    previewWrap.classList.remove("flex");
+  }
+  removeFileBtn.addEventListener("click", clearPickedFile);
 
   function showStatus(text: string) {
     status.textContent = text;
@@ -69,6 +165,84 @@ export const prerender = false;
     box.appendChild(div);
     div.scrollIntoView({ behavior: "smooth", block: "end" });
     return div;
+  }
+
+  function addImageBubble(src: string, mine: boolean): HTMLDivElement {
+    const div = document.createElement("div");
+    div.className = mine
+      ? "max-w-[85%] self-end rounded-2xl rounded-br-md bg-gradient-to-r from-violet-600 to-fuchsia-600 p-2"
+      : "max-w-[85%] self-start rounded-2xl rounded-bl-md bg-purple-800/70 p-2";
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = mine ? "Feltöltött kép" : "AI kép";
+    img.className = "w-full max-w-sm rounded-xl";
+    div.appendChild(img);
+    box.appendChild(div);
+    div.scrollIntoView({ behavior: "smooth", block: "end" });
+    return div;
+  }
+
+  function addResultActions(dataUrl: string, prompt: string) {
+    const row = document.createElement("div");
+    row.className = "flex max-w-[85%] flex-wrap gap-2 self-start";
+
+    const download = document.createElement("a");
+    download.href = dataUrl;
+    download.download = "vybe-ai-kep.png";
+    download.textContent = "⬇️ Letöltés";
+    download.className =
+      "rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-2 font-black text-purple-200";
+    row.appendChild(download);
+
+    const publishBtn = document.createElement("button");
+    publishBtn.type = "button";
+    publishBtn.textContent = "📢 Közzéteszem a hírfolyamba";
+    publishBtn.className =
+      "rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 font-black text-white disabled:opacity-50";
+    publishBtn.addEventListener("click", async () => {
+      const client = getSupabase();
+      if (!client) return;
+      publishBtn.disabled = true;
+      publishBtn.textContent = "📢 Közzéteszem…";
+      try {
+        const { data: sessionData } = await client.auth.getSession();
+        const userId = sessionData.session?.user.id;
+        if (!userId) throw new Error("Jelentkezz be újra a közzétételhez.");
+        const blob = await (await fetch(dataUrl)).blob();
+        const path = `${userId}/${Date.now()}-ai.png`;
+        const { error: uploadError } = await client.storage
+          .from("post-media")
+          .upload(path, blob, { contentType: "image/png", cacheControl: "604800" });
+        if (uploadError) throw new Error(uploadError.message);
+        const mediaUrl = client.storage.from("post-media").getPublicUrl(path).data.publicUrl;
+        const { error } = await client.from("posts").insert({
+          author_id: userId,
+          content: "🎨 AI kép: " + prompt,
+          media_url: mediaUrl,
+          media_type: "image",
+        });
+        if (error) throw new Error(error.message);
+        publishBtn.textContent = "✅ Közzétéve!";
+        const link = document.createElement("a");
+        link.href = "/";
+        link.textContent = "Megnézem a hírfolyamban ➤";
+        link.className =
+          "rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-2 font-black text-purple-200";
+        row.appendChild(link);
+        addBubble("Közzétettem a képet a hírfolyamba! 🎉", false);
+      } catch (err) {
+        publishBtn.disabled = false;
+        publishBtn.textContent = "📢 Közzéteszem a hírfolyamba";
+        addBubble(
+          "Nem sikerült közzétenni: " + (err instanceof Error ? err.message : "ismeretlen hiba"),
+          false,
+        );
+      }
+    });
+    row.appendChild(publishBtn);
+
+    box.appendChild(row);
+    row.scrollIntoView({ behavior: "smooth", block: "end" });
   }
 
   // Be van-e kapcsolva az AI segéd a szerveren?
@@ -104,19 +278,54 @@ export const prerender = false;
       showStatus("Az AI segédet csak bejelentkezett tagok használhatják. Lépj be a Belépés menüben!");
       return;
     }
+    const token = data.session.access_token;
 
     input.value = "";
+    sendBtn.disabled = true;
+
+    if (mode === "image") {
+      const file = pickedFile;
+      if (file) addImageBubble(URL.createObjectURL(file), true);
+      addBubble(text, true);
+      const working = addBubble("🎨 Képet készítek, ez eltarthat egy percig…", false);
+      try {
+        const formData = new FormData();
+        formData.append("prompt", text);
+        if (file) formData.append("image", file);
+        const res = await fetch("/api/ai-image", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        });
+        const body = await res.json().catch(() => ({}));
+        working.remove();
+        if (!res.ok || !body.image) {
+          addBubble(body.error || "Hiba történt, próbáld újra.", false);
+        } else {
+          addImageBubble(body.image, false);
+          addResultActions(body.image, text);
+          clearPickedFile();
+        }
+      } catch {
+        working.remove();
+        addBubble("Nincs kapcsolat a szerverrel, próbáld újra.", false);
+      } finally {
+        sendBtn.disabled = false;
+        input.focus();
+      }
+      return;
+    }
+
     addBubble(text, true);
     history.push({ role: "user", content: text });
     const typing = addBubble("🤖 gépel…", false);
-    sendBtn.disabled = true;
 
     try {
       const res = await fetch("/api/ai-chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${data.session.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ messages: history.slice(-10) }),
       });

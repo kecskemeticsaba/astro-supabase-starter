@@ -97,10 +97,14 @@ export async function fetchProfileByUsername(username: string): Promise<Profile 
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .eq('username', username.toLowerCase())
+    .eq('username', username)
     .single()
-  if (error) return null
-  return data
+  if (!error && data) return data
+  // Tartalék: kis/nagybetűtől és ékezettől független egyezés (régi linkek).
+  const { normalizeUsernameKey } = await import('./privacy')
+  const { data: all } = await supabase.from('profiles').select('*')
+  const key = normalizeUsernameKey(username)
+  return (all ?? []).find((r) => r.username && normalizeUsernameKey(r.username) === key) ?? null
 }
 
 export async function fetchProfileById(id: string): Promise<Profile | null> {

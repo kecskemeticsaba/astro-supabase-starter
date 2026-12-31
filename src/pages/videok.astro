@@ -47,7 +47,7 @@ const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
           ></video>
           <span class="sound-badge pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-1 text-sm">🔇</span>
           <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-10">
-            <a href={`/profile/${post.author?.username ?? ""}`} class="font-black text-white hover:underline">
+            <a href={`/profile/${encodeURIComponent(post.author?.username ?? "")}`} class="font-black text-white hover:underline">
               @{publicUsername(post.author?.username, post.author?.display_name) || "tag"}
             </a>
             {post.content && post.content !== "🎬 Videó" && (

@@ -82,3 +82,16 @@ export function publicUsername(
   if (!derived) return maskEmailsInText(user)
   return suffix ? `vybe_${suffix}` : 'vybe_tag'
 }
+
+/** Felhasználónév szabály: betű ékezettel is, szám, aláhúzás, pont, kötőjel; 3-30 karakter. */
+export const USERNAME_RE = /^[\p{L}\p{N}._-]{3,30}$/u
+
+/** Egyediség-összehasonlításhoz: kisbetű, ékezet nélkül („Csaba” == „csaba” == „Csába”). */
+export function normalizeUsernameKey(username: string): string {
+  return username.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+/** Javasolt felhasználónév a megjelenő névből, ékezet megőrzésével. */
+export function suggestUsername(displayName: string): string {
+  return displayName.trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}._-]/gu, '').slice(0, 30)
+}

@@ -8,8 +8,10 @@ import { maskEmailsInText, publicDisplayName, publicUsername } from "../../utils
 export const prerender = false;
 
 
-const { username } = Astro.params;
-if (!username) throw new Error("Hiányzik a felhasználónév");
+const rawUsername = Astro.params.username;
+if (!rawUsername) throw new Error("Hiányzik a felhasználónév");
+let username = rawUsername;
+try { username = decodeURIComponent(rawUsername); } catch { /* már dekódolt */ }
 
 const profile = await fetchProfileByUsername(username);
 const posts = profile ? await fetchPostsByAuthor(profile.id) : [];

@@ -75,7 +75,7 @@ const medals = ["👑", "🥈", "🥉"];
       ) : (
         <div class="mb-8 flex flex-col gap-2">
           {weekly.map((row, i) => (
-            <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
+            <a href={`/profile/${encodeURIComponent(usernameOf(row.id))}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
               <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
               {avatarOf(row.id) ? (
                 <img src={avatarOf(row.id)} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />
@@ -92,7 +92,7 @@ const medals = ["👑", "🥈", "🥉"];
       <h2 class="mb-3 text-2xl font-black text-purple-200">♾️ Összesített ranglista</h2>
       <div class="mb-8 flex flex-col gap-2">
         {allTime.map((row, i) => (
-          <a href={`/profile/${usernameOf(row.id)}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
+          <a href={`/profile/${encodeURIComponent(usernameOf(row.id))}`} class="flex items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-950/60 p-3 hover:border-fuchsia-400">
             <span class="w-8 text-center text-xl">{medals[i] ?? `${i + 1}.`}</span>
             {avatarOf(row.id) ? (
               <img src={avatarOf(row.id)} alt="" class="h-10 w-10 shrink-0 rounded-full border border-purple-500/40 object-cover" loading="lazy" />

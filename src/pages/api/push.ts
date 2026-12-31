@@ -138,7 +138,7 @@ export const POST: APIRoute = async ({ request }) => {
       "VYBE ⚡",
       `${actorName} ${text}`,
       type === "message" && actor?.username
-        ? `/uzenetek?user=${actor.username}`
+        ? `/uzenetek?user=${encodeURIComponent(actor.username)}`
         : type === "battle" && actor?.username
           ? `/elo?host=${encodeURIComponent(actor.username)}&mode=join`
           : url,

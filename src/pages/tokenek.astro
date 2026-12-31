@@ -47,7 +47,7 @@ const leaderboard = await fetchPointsLeaderboard();
           <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60 text-xl" aria-hidden="true">⚡</span>
         )}
         <div class="min-w-0 flex-1">
-          <a href={`/profile/${entry.profile.username}`} class="font-bold text-purple-300 hover:underline">
+          <a href={`/profile/${encodeURIComponent(entry.profile.username)}`} class="font-bold text-purple-300 hover:underline">
             {publicDisplayName(entry.profile.display_name, entry.profile.username)}
             <span class="ml-2 font-normal text-purple-300/60">@{publicUsername(entry.profile.username, entry.profile.display_name)}</span>
           </a>

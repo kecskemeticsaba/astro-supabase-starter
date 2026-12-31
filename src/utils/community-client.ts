@@ -3,7 +3,7 @@
 // (see supabase/migrations) only lets a signed-in user act as themselves.
 import { getSupabase, isSupabaseConfigured } from './database'
 import { slugify, formatDate } from './community'
-import { maskEmailsInText, needsNameSetup, publicDisplayName, publicUsername } from './privacy'
+import { USERNAME_RE, maskEmailsInText, needsNameSetup, normalizeUsernameKey, publicDisplayName, publicUsername, suggestUsername } from './privacy'
 import {
   extractYouTubeId,
   extractTikTokId,
@@ -261,7 +261,7 @@ export async function initHeaderAuth(): Promise<void> {
   if (!data.user) return
   const { data: profile } = await client.from('profiles').select('username,display_name').eq('id', data.user.id).single()
   const name = publicDisplayName(profile?.display_name, profile?.username, currentLang() === 'en' ? 'My profile' : 'Profilom')
-  const href = profile?.username ? `/profile/${profile.username}` : '/profile/edit'
+  const href = profile?.username ? `/profile/${encodeURIComponent(profile.username)}` : '/profile/edit'
   const render = (): void => {
     const en = currentLang() === 'en'
     area.innerHTML =
@@ -282,6 +282,13 @@ export async function initHeaderAuth(): Promise<void> {
  * kijelentkezni a modalból is lehet, hogy senki ne ragadjon be.
  * Aki már egyedi nevet állított be, azt nem zavarja.
  */
+/** Foglalt-e a felhasználónév másik tagnál, kis/nagybetűtől és ékezettől függetlenül? */
+async function usernameTaken(client: SupabaseClient, username: string, ownId: string): Promise<boolean> {
+  const { data } = await client.from('profiles').select('id,username').neq('id', ownId)
+  const key = normalizeUsernameKey(username)
+  return (data ?? []).some((r) => r.username && normalizeUsernameKey(r.username) === key)
+}
+
 let nameGateStarted = false
 export async function initNameGate(): Promise<void> {
   if (nameGateStarted) return
@@ -312,7 +319,7 @@ export async function initNameGate(): Promise<void> {
       : ''
   const usernamePrefill =
     profile.username &&
-    /^[a-z0-9_]{3,30}$/.test(profile.username) &&
+    USERNAME_RE.test(profile.username) &&
     publicUsername(profile.username, profile.display_name) === profile.username
       ? profile.username
       : ''
@@ -339,10 +346,10 @@ export async function initNameGate(): Promise<void> {
       <div class="mt-1 flex items-center rounded-2xl border border-purple-500/60 bg-purple-950/70 px-4 focus-within:border-fuchsia-400">
         <span class="font-black text-fuchsia-300">@</span>
         <input id="vybe-name-username" type="text" maxlength="30" autocomplete="username"
-          placeholder="felhasznalonev" value="${escapeHtml(usernamePrefill)}"
+          placeholder="Pl. Csába" value="${escapeHtml(usernamePrefill)}"
           class="w-full bg-transparent px-1 py-3 text-white placeholder:text-purple-300/50 focus:outline-none" />
       </div>
-      <p class="mt-1 text-xs text-purple-300/80">Kisbetű, szám és aláhúzás, legalább 3 karakter. Ez lesz a profilod címe is.</p>
+      <p class="mt-1 text-xs text-purple-300/80">Pontosan úgy jelenik meg, ahogy beírod — ékezet is lehet benne. Szóköz nem lehet, helyette aláhúzás. Ez lesz a profilod címe is.</p>
       <p id="vybe-name-gate-msg" class="mt-3 hidden font-bold"></p>
       <button id="vybe-name-gate-save" type="submit" class="tesla-btn mt-5 w-full">Mentés, mehetünk tovább ⚡</button>
       <button id="vybe-name-gate-signout" type="button"
@@ -360,11 +367,10 @@ export async function initNameGate(): Promise<void> {
   let usernameTouched = Boolean(usernamePrefill)
   usernameInput?.addEventListener('input', () => {
     usernameTouched = true
-    usernameInput.value = usernameInput.value.toLowerCase().replace(/[^a-z0-9_]/g, '')
   })
   displayInput?.addEventListener('input', () => {
     if (usernameTouched || !usernameInput) return
-    usernameInput.value = slugify(displayInput.value).replace(/-/g, '_').slice(0, 30)
+    usernameInput.value = suggestUsername(displayInput.value)
   })
   window.setTimeout(() => (displayPrefill ? usernameInput : displayInput)?.focus(), 50)
 
@@ -379,28 +385,24 @@ export async function initNameGate(): Promise<void> {
   form?.addEventListener('submit', async (event) => {
     event.preventDefault()
     const displayName = (displayInput?.value ?? '').trim()
-    const username = (usernameInput?.value ?? '').trim().toLowerCase()
+    const username = (usernameInput?.value ?? '').trim()
     const fail = (text: string): void => showMsg('vybe-name-gate-msg', text)
     if (displayName.includes('@') || username.includes('@')) {
       return fail('E-mail címet nem használhatsz névként. Adj meg egy saját nevet.')
     }
     if (displayName.length < 2) return fail('Adj meg egy megjelenő nevet (legalább 2 karakter).')
     if (displayName.toLowerCase() === 'vybe tag') return fail('Válassz saját nevet a „VYBE tag” helyett.')
-    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
-      return fail('A felhasználónév legalább 3 karakter legyen, csak kisbetű, szám és aláhúzás lehet benne.')
+    if (username.includes(' ')) return fail('A felhasználónévben nem lehet szóköz, használj helyette aláhúzást (_).')
+    if (!USERNAME_RE.test(username)) {
+      return fail('A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, aláhúzás, pont vagy kötőjel lehet benne.')
     }
     if (/^vybe_[0-9a-f]{8}$/.test(username)) return fail('Válassz saját felhasználónevet az automatikus helyett.')
     if (saveBtn) {
       saveBtn.disabled = true
       saveBtn.textContent = 'Mentés…'
     }
-    // Egyediség: foglalt-e a felhasználónév egy másik tagnál?
-    const { data: taken } = await client
-      .from('profiles')
-      .select('id')
-      .eq('username', username)
-      .neq('id', userId)
-      .maybeSingle()
+    // Egyediség kis/nagybetűtől és ékezettől függetlenül.
+    const taken = await usernameTaken(client, username, userId)
     if (taken) {
       if (saveBtn) {
         saveBtn.disabled = false
@@ -864,7 +866,7 @@ export function initProfileEdit(): void {
     if (!client) return
     const userId = form.dataset.userId || (await currentUserId(client))
     if (!userId) return showMsg('msg', 'Előbb jelentkezz be.')
-    const username = (el<HTMLInputElement>('profile-username')?.value ?? '').trim().toLowerCase()
+    const username = (el<HTMLInputElement>('profile-username')?.value ?? '').trim()
     const display_name = (el<HTMLInputElement>('profile-display-name')?.value ?? '').trim() || null
     const bio = (el<HTMLTextAreaElement>('profile-bio')?.value ?? '').trim() || null
     // A név kötelező itt is: e-mail cím nem lehet név, üres név nem menthető.
@@ -874,8 +876,14 @@ export function initProfileEdit(): void {
     if (!display_name || display_name.length < 2 || display_name.toLowerCase() === 'vybe tag') {
       return showMsg('msg', 'Adj meg egy megjelenő nevet (legalább 2 karakter, saját név).')
     }
-    if (!/^[a-z0-9_]{3,30}$/.test(username) || /^vybe_[0-9a-f]{8}$/.test(username)) {
-      return showMsg('msg', 'A felhasználónév legalább 3 karakter legyen, csak kisbetű, szám és aláhúzás lehet benne, és saját nevet válassz.')
+    if (username.includes(' ')) {
+      return showMsg('msg', 'A felhasználónévben nem lehet szóköz, használj helyette aláhúzást (_).')
+    }
+    if (!USERNAME_RE.test(username) || /^vybe_[0-9a-f]{8}$/i.test(username)) {
+      return showMsg('msg', 'A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, aláhúzás, pont vagy kötőjel lehet benne, és saját nevet válassz. Pontosan úgy jelenik meg, ahogy beírod.')
+    }
+    if (await usernameTaken(client, username, userId)) {
+      return showMsg('msg', `A @${username} felhasználónév már foglalt. Válassz másikat.`)
     }
     let avatar_url = (el<HTMLInputElement>('profile-avatar')?.value ?? '').trim() || null
     let cover_url = (el<HTMLInputElement>('profile-cover')?.value ?? '').trim() || null
@@ -911,7 +919,7 @@ export function initProfileEdit(): void {
         .upsert({ id: userId, username, display_name, bio, avatar_url }, { onConflict: 'id' }))
     }
     if (error) return showMsg('msg', `Mentés nem sikerült: ${error.message} (Lehet, hogy ez a felhasználónév már foglalt.)`)
-    window.location.href = `/profile/${username}`
+    window.location.href = `/profile/${encodeURIComponent(username)}`
   })
 }
 
@@ -1181,7 +1189,7 @@ export function initMyFollowers(): void {
         .map((f) => {
           const mutual = followingIds.has(f.id)
           const cover = f.cover_url
-            ? `<a href="/profile/${escapeHtml(f.username)}" class="mb-2 block"><img src="${escapeHtml(f.cover_url)}" alt="" class="h-16 w-full rounded-xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+            ? `<a href="/profile/${encodeURIComponent(f.username)}" class="mb-2 block"><img src="${escapeHtml(f.cover_url)}" alt="" class="h-16 w-full rounded-xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
             : ''
           const avatarOverlap = f.cover_url ? ' -mt-8 ml-2 shadow-[0_0_12px_rgba(217,70,239,0.6)]' : ''
           const avatar = f.avatar_url
@@ -1192,7 +1200,7 @@ export function initMyFollowers(): void {
             <div class="flex items-center gap-3">
               ${avatar}
               <div class="min-w-0 flex-1">
-                <a href="/profile/${escapeHtml(f.username)}" title="${escapeHtml(publicDisplayName(f.display_name, f.username))}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(publicDisplayName(f.display_name, f.username))}</a>
+                <a href="/profile/${encodeURIComponent(f.username)}" title="${escapeHtml(publicDisplayName(f.display_name, f.username))}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(publicDisplayName(f.display_name, f.username))}</a>
                 <span title="@${escapeHtml(publicUsername(f.username, f.display_name))}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(publicUsername(f.username, f.display_name))}</span>
                 ${mutual ? '<p class="truncate text-sm text-fuchsia-300">⚔️ Kölcsönös követők – párbajozhattok!</p>' : ''}
               </div>
@@ -2085,7 +2093,7 @@ export function initBattleInviteList(): void {
                   <div class="flex items-center gap-3">
                     ${avatar}
                     <div class="min-w-0 flex-1">
-                      <a href="/profile/${escapeHtml(m.username)}" title="${escapeHtml(name)}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(name)}</a>
+                      <a href="/profile/${encodeURIComponent(m.username)}" title="${escapeHtml(name)}" class="block truncate font-bold text-purple-100 hover:underline">${escapeHtml(name)}</a>
                       <span title="@${escapeHtml(publicUsername(m.username, m.display_name))}" class="block truncate text-sm text-purple-300/60">@${escapeHtml(publicUsername(m.username, m.display_name))}</span>
                     </div>
                   </div>
@@ -2210,12 +2218,12 @@ export function initNotifications(): void {
         : type === 'live'
           ? '/elo'
         : type === 'message'
-          ? `/uzenetek?user=${username}`
+          ? `/uzenetek?user=${encodeURIComponent(username)}`
           : type === 'like' || type === 'comment' || type === 'post' || type === 'story'
             ? '/feed'
             : type === 'group_post'
               ? '/groups'
-              : `/profile/${username}`
+              : `/profile/${encodeURIComponent(username)}`
     list.innerHTML = rows
       .map((r) => {
         const actor = actors.get(r.actor_id)
@@ -2612,7 +2620,7 @@ export function initMessages(): void {
       app.innerHTML = `
         <div class="mb-3 flex items-center gap-3">
           <a href="/uzenetek" class="rounded-full border border-purple-500/60 px-3 py-1 text-sm font-bold text-purple-200">← Vissza</a>
-          <a href="/profile/${escapeHtml(partner.username)}" class="font-black text-purple-100 hover:underline">${escapeHtml(publicDisplayName(partner.display_name, partner.username))} <span class="font-normal text-purple-300/60">@${escapeHtml(publicUsername(partner.username, partner.display_name))}</span></a>
+          <a href="/profile/${encodeURIComponent(partner.username)}" class="font-black text-purple-100 hover:underline">${escapeHtml(publicDisplayName(partner.display_name, partner.username))} <span class="font-normal text-purple-300/60">@${escapeHtml(publicUsername(partner.username, partner.display_name))}</span></a>
         </div>
         <div id="chat-messages" class="mb-3 flex h-[52dvh] flex-col gap-2 overflow-y-auto rounded-2xl border border-purple-500/40 bg-purple-950/40 p-3"></div>
         <form id="chat-form" class="flex gap-2">
@@ -2722,7 +2730,7 @@ export function initMessages(): void {
           const avatar = p.avatar_url
             ? `<img src="${escapeHtml(p.avatar_url)}" alt="" class="h-11 w-11 shrink-0 rounded-full object-cover" />`
             : '<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-950/80 text-lg">⚡</span>'
-          return `<a href="/uzenetek?user=${escapeHtml(p.username)}" class="flex items-center gap-3 rounded-xl border ${count > 0 ? 'border-fuchsia-400/70 bg-purple-900/50' : 'border-purple-500/40 bg-purple-950/60'} p-3 hover:border-fuchsia-400">
+          return `<a href="/uzenetek?user=${encodeURIComponent(p.username)}" class="flex items-center gap-3 rounded-xl border ${count > 0 ? 'border-fuchsia-400/70 bg-purple-900/50' : 'border-purple-500/40 bg-purple-950/60'} p-3 hover:border-fuchsia-400">
             ${avatar}
             <span class="min-w-0 flex-1 font-bold text-purple-100">${escapeHtml(publicDisplayName(p.display_name, p.username))} <span class="font-normal text-purple-300/60">@${escapeHtml(publicUsername(p.username, p.display_name))}</span></span>
             ${count > 0 ? `<span class="rounded-full bg-fuchsia-600 px-2 py-0.5 text-xs font-black text-white">${count} új</span>` : '<span class="text-purple-300/60">💬</span>'}
@@ -2796,7 +2804,7 @@ function ilikeTerm(query: string): string {
 
 function searchPostCardHtml(post: SearchPost): string {
   const authorName = publicDisplayName(post.author?.display_name, post.author?.username, 'Ismeretlen')
-  const authorHref = post.author?.username ? `/profile/${escapeHtml(post.author.username)}` : '#'
+  const authorHref = post.author?.username ? `/profile/${encodeURIComponent(post.author.username)}` : '#'
   const cover = post.author?.cover_url
     ? `<a href="${authorHref}" class="mb-2 block"><img src="${escapeHtml(post.author.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
     : ''
@@ -2862,7 +2870,7 @@ function searchPostCardHtml(post: SearchPost): string {
 
 function searchMemberHtml(member: SearchProfile): string {
   const cover = member.cover_url
-    ? `<a href="/profile/${escapeHtml(member.username)}" class="mb-2 block"><img src="${escapeHtml(member.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+    ? `<a href="/profile/${encodeURIComponent(member.username)}" class="mb-2 block"><img src="${escapeHtml(member.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
     : ''
   const avatarOverlap = member.cover_url ? ' -mt-10 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
   const avatar = member.avatar_url
@@ -2873,7 +2881,7 @@ function searchMemberHtml(member: SearchProfile): string {
     <div class="flex items-center gap-4">
       ${avatar}
       <div class="min-w-0 flex-1">
-        <a href="/profile/${escapeHtml(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(publicDisplayName(member.display_name, member.username))}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(publicUsername(member.username, member.display_name))}</span></a>
+        <a href="/profile/${encodeURIComponent(member.username)}" class="font-bold text-purple-300 hover:underline">${escapeHtml(publicDisplayName(member.display_name, member.username))}<span class="ml-2 font-normal text-purple-300/60">@${escapeHtml(publicUsername(member.username, member.display_name))}</span></a>
         ${member.bio ? `<p class="mt-1 break-words text-sm text-purple-200/80">${escapeHtml(member.bio)}</p>` : ''}
       </div>
       <button type="button" class="follow-btn tesla-btn shrink-0" data-profile-id="${member.id}" data-following="false">Követés</button>

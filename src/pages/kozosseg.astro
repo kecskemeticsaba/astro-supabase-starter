@@ -34,7 +34,7 @@ const members = await fetchMembers();
     {members.map((member) => (
       <article class="tesla-card mb-4">
         {member.cover_url && (
-          <a href={`/profile/${member.username}`} class="mb-2 block" aria-label={`${publicDisplayName(member.display_name, member.username)} profilja`}>
+          <a href={`/profile/${encodeURIComponent(member.username)}`} class="mb-2 block" aria-label={`${publicDisplayName(member.display_name, member.username)} profilja`}>
             <img src={member.cover_url} alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" />
           </a>
         )}
@@ -45,7 +45,7 @@ const members = await fetchMembers();
             <span class:list={["flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl", { "-mt-10 ml-2": member.cover_url }]} aria-hidden="true">⚡</span>
           )}
           <div class="min-w-0 flex-1">
-            <a href={`/profile/${member.username}`} class="font-bold text-purple-300 hover:underline">
+            <a href={`/profile/${encodeURIComponent(member.username)}`} class="font-bold text-purple-300 hover:underline">
               {publicDisplayName(member.display_name, member.username)}
               <span class="ml-2 font-normal text-purple-300/60">@{publicUsername(member.username, member.display_name)}</span>
             </a>

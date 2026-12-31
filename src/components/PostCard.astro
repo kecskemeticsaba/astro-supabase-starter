@@ -11,7 +11,7 @@ interface Props {
 
 const { post, liked = false } = Astro.props;
 const authorName = publicDisplayName(post.author?.display_name, post.author?.username, "Ismeretlen");
-const authorHref = post.author?.username ? `/profile/${post.author.username}` : "#";
+const authorHref = post.author?.username ? `/profile/${encodeURIComponent(post.author.username)}` : "#";
 const youTubeId = extractYouTubeId(post.content ?? "");
 const tikTokId = extractTikTokId(post.content ?? "");
 const tikTokShortLink = tikTokId ? null : extractTikTokShortLink(post.content ?? "");

@@ -349,7 +349,7 @@ export async function initNameGate(): Promise<void> {
           placeholder="Pl. Csába" value="${escapeHtml(usernamePrefill)}"
           class="w-full bg-transparent px-1 py-3 text-white placeholder:text-purple-300/50 focus:outline-none" />
       </div>
-      <p class="mt-1 text-xs text-purple-300/80">Pontosan úgy jelenik meg, ahogy beírod — ékezet is lehet benne. Szóköz nem lehet, helyette aláhúzás. Ez lesz a profilod címe is.</p>
+      <p class="mt-1 text-xs text-purple-300/80">Pontosan úgy jelenik meg, ahogy beírod — ékezet és szóköz is lehet benne. Ez lesz a profilod címe is.</p>
       <p id="vybe-name-gate-msg" class="mt-3 hidden font-bold"></p>
       <button id="vybe-name-gate-save" type="submit" class="tesla-btn mt-5 w-full">Mentés, mehetünk tovább ⚡</button>
       <button id="vybe-name-gate-signout" type="button"
@@ -392,9 +392,8 @@ export async function initNameGate(): Promise<void> {
     }
     if (displayName.length < 2) return fail('Adj meg egy megjelenő nevet (legalább 2 karakter).')
     if (displayName.toLowerCase() === 'vybe tag') return fail('Válassz saját nevet a „VYBE tag” helyett.')
-    if (username.includes(' ')) return fail('A felhasználónévben nem lehet szóköz, használj helyette aláhúzást (_).')
     if (!USERNAME_RE.test(username)) {
-      return fail('A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, aláhúzás, pont vagy kötőjel lehet benne.')
+      return fail('A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, szóköz, aláhúzás, pont vagy kötőjel lehet benne.')
     }
     if (/^vybe_[0-9a-f]{8}$/.test(username)) return fail('Válassz saját felhasználónevet az automatikus helyett.')
     if (saveBtn) {
@@ -876,11 +875,8 @@ export function initProfileEdit(): void {
     if (!display_name || display_name.length < 2 || display_name.toLowerCase() === 'vybe tag') {
       return showMsg('msg', 'Adj meg egy megjelenő nevet (legalább 2 karakter, saját név).')
     }
-    if (username.includes(' ')) {
-      return showMsg('msg', 'A felhasználónévben nem lehet szóköz, használj helyette aláhúzást (_).')
-    }
     if (!USERNAME_RE.test(username) || /^vybe_[0-9a-f]{8}$/i.test(username)) {
-      return showMsg('msg', 'A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, aláhúzás, pont vagy kötőjel lehet benne, és saját nevet válassz. Pontosan úgy jelenik meg, ahogy beírod.')
+      return showMsg('msg', 'A felhasználónév 3–30 karakter legyen: betű (ékezettel is), szám, szóköz, aláhúzás, pont vagy kötőjel lehet benne, és saját nevet válassz. Pontosan úgy jelenik meg, ahogy beírod.')
     }
     if (await usernameTaken(client, username, userId)) {
       return showMsg('msg', `A @${username} felhasználónév már foglalt. Válassz másikat.`)

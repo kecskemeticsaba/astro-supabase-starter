@@ -8,7 +8,10 @@ import { createClient } from '@supabase/supabase-js'
  * képkészítés rendszeresen túllépne. A hívó azonnal 202 választ kap.
  *
  * Indítás: src/pages/api/ai-image.ts (hitelesítés + jobId után ide POST-ol).
- * Body JSON: { jobId, prompt, imageBase64?, imageType? }
+ * Body JSON: { jobId, prompt, inputPath?, imageBase64?, imageType? }
+ * Átalakításhoz a kliens a képet a tárhelyre tölti fel
+ * (<userId>/ai-jobs/input-….png), itt service-role klienssel töltjük le —
+ * base64 nem utazik a kéréseken át. Az imageBase64 régi tartalék út.
  * Header: Authorization: Bearer <Supabase session token>
  *
  * Eredmény a Supabase Storage 'post-media' bucketbe kerül:
@@ -36,6 +39,7 @@ function readEnv(...names: string[]): string | undefined {
 type JobBody = {
   jobId?: unknown
   prompt?: unknown
+  inputPath?: unknown
   imageBase64?: unknown
   imageType?: unknown
 }
@@ -53,30 +57,56 @@ export const handler = async (event: {
   let body: JobBody = {}
   try {
     body = JSON.parse(event.body ?? '{}') as JobBody
-  } catch {
+  } catch (err) {
+    console.error(
+      '[ai-image] Érvénytelen JSON a háttér-függvényben:',
+      err instanceof Error ? err.message : String(err),
+    )
     return accepted
   }
 
   const jobId = typeof body.jobId === 'string' ? body.jobId : ''
   const prompt =
     typeof body.prompt === 'string' ? body.prompt.trim().slice(0, MAX_PROMPT_CHARS) : ''
-  if (!/^[0-9a-f-]{36}$/i.test(jobId) || !prompt) return accepted
+  if (!/^[0-9a-f-]{36}$/i.test(jobId) || !prompt) {
+    console.error('[ai-image] Érvénytelen jobId vagy üres prompt')
+    return accepted
+  }
 
   const supabaseUrl = readEnv('PUBLIC_SUPABASE_URL', 'SUPABASE_URL', 'SUPABASE_DATABASE_URL')
   const anonKey = readEnv('PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY')
   const serviceKey = readEnv('SUPABASE_SERVICE_ROLE_KEY')
   const apiKey = readEnv('OPENAI_API_KEY')
-  if (!supabaseUrl || !anonKey || !serviceKey || !apiKey) return accepted
+  if (!supabaseUrl || !anonKey || !serviceKey || !apiKey) {
+    console.error(
+      '[ai-image] Hiányzó env változó:',
+      [
+        !supabaseUrl && 'PUBLIC_SUPABASE_URL',
+        !anonKey && 'PUBLIC_SUPABASE_ANON_KEY',
+        !serviceKey && 'SUPABASE_SERVICE_ROLE_KEY',
+        !apiKey && 'OPENAI_API_KEY',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    )
+    return accepted
+  }
 
   // Hitelesítés: a token tulajdonosa határozza meg a célmappát is,
   // így senki nem írhat más felhasználó ai-jobs mappájába.
   const auth = event.headers.authorization ?? event.headers.Authorization ?? ''
   const accessToken = auth.replace(/^Bearer\s+/i, '')
-  if (!accessToken) return accepted
+  if (!accessToken) {
+    console.error('[ai-image] Hiányzó Authorization token a háttér-függvényben')
+    return accepted
+  }
 
   const anon = createClient(supabaseUrl, anonKey)
   const { data: userData, error: userError } = await anon.auth.getUser(accessToken)
-  if (userError || !userData.user) return accepted
+  if (userError || !userData.user) {
+    console.error('[ai-image] Hitelesítés sikertelen a háttér-függvényben:', userError?.message ?? '')
+    return accepted
+  }
   const userId = userData.user.id
 
   const admin = createClient(supabaseUrl, serviceKey)
@@ -135,21 +165,64 @@ export const handler = async (event: {
     !r.ok && (r.code === 'moderation_blocked' || /moderation|safety system/i.test(r.message))
 
   try {
-    const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64 : ''
-    const imageType = typeof body.imageType === 'string' ? body.imageType : ''
     const model = readEnv('OPENAI_IMAGE_MODEL') ?? 'gpt-image-1'
 
+    // Bemeneti kép átalakításhoz: elsődlegesen a tárhelyről töltjük le
+    // (inputPath), a régi imageBase64 csak tartalék.
+    let bytes: Buffer | null = null
+    let imageType = ''
+    const inputPath = typeof body.inputPath === 'string' ? body.inputPath : ''
+    if (inputPath) {
+      const ownPrefixes = [`${userId}/`, `ai-jobs/${userId}/`]
+      if (
+        inputPath.length > 300 ||
+        inputPath.includes('..') ||
+        !ownPrefixes.some((prefix) => inputPath.startsWith(prefix))
+      ) {
+        console.error('[ai-image] Érvénytelen inputPath:', inputPath)
+        await fail('Érvénytelen képútvonal.')
+        return accepted
+      }
+      const { data: downloaded, error: downloadError } = await admin.storage
+        .from(BUCKET)
+        .download(inputPath)
+      if (downloadError || !downloaded) {
+        console.error(
+          '[ai-image] Bemeneti kép letöltési hiba:',
+          downloadError?.message ?? 'üres válasz',
+          inputPath,
+        )
+        await fail('A feltöltött képet nem sikerült beolvasni, próbáld újra.')
+        return accepted
+      }
+      bytes = Buffer.from(await downloaded.arrayBuffer())
+      const ext = inputPath.split('.').pop()?.toLowerCase() ?? ''
+      imageType =
+        ext === 'png'
+          ? 'image/png'
+          : ext === 'webp'
+            ? 'image/webp'
+            : ext === 'jpg' || ext === 'jpeg'
+              ? 'image/jpeg'
+              : downloaded.type
+    } else if (typeof body.imageBase64 === 'string' && body.imageBase64) {
+      bytes = Buffer.from(body.imageBase64, 'base64')
+      imageType = typeof body.imageType === 'string' ? body.imageType : ''
+    }
+
     let result: OpenAiResult
-    if (imageBase64) {
+    if (bytes) {
       if (!ALLOWED_TYPES.includes(imageType)) {
+        console.error('[ai-image] Nem támogatott képtípus:', imageType)
         await fail('Csak PNG, JPG vagy WEBP képet tudok átalakítani.')
         return accepted
       }
-      const bytes = Buffer.from(imageBase64, 'base64')
       if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) {
+        console.error('[ai-image] Bemeneti kép mérete érvénytelen:', bytes.length)
         await fail('A kép túl nagy: legfeljebb 10 MB lehet.')
         return accepted
       }
+      const inputBytes = bytes
       const fileName =
         imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg'
       const editWith = (editModel: string) => {
@@ -157,7 +230,7 @@ export const handler = async (event: {
         upstream.append('model', editModel)
         upstream.append(
           'image[]',
-          new Blob([new Uint8Array(bytes)], { type: imageType }),
+          new Blob([new Uint8Array(inputBytes)], { type: imageType }),
           fileName,
         )
         upstream.append('prompt', prompt)
@@ -179,7 +252,7 @@ export const handler = async (event: {
         !result.ok &&
         !isModeration(result) &&
         imageType === 'image/png' &&
-        bytes.length < 4 * 1024 * 1024
+        inputBytes.length < 4 * 1024 * 1024
       ) {
         // Végső tartalék: dall-e-2 szervezeti ellenőrzés nélkül is elérhető,
         // de csak négyzetes PNG-t fogad el (a kliens ilyet küld), max 4 MB,
@@ -188,7 +261,7 @@ export const handler = async (event: {
         upstream.append('model', 'dall-e-2')
         upstream.append(
           'image',
-          new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+          new Blob([new Uint8Array(inputBytes)], { type: 'image/png' }),
           'kep.png',
         )
         upstream.append('prompt', prompt)

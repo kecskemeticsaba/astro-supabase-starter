@@ -326,13 +326,35 @@ export const prerender = false;
       addBubble(text, true);
       const working = addBubble("🎨 Képet készítek, ez eltarthat egy percig…", false);
       try {
-        const formData = new FormData();
-        formData.append("prompt", text);
-        if (file) formData.append("image", await squarePngForAi(file));
+        // A képet közvetlenül a Supabase tárhelyre töltjük fel, és az
+        // indítónak csak az útvonal megy — így nem utazik base64 a
+        // kéréseken át, ami túl nagy volt a szinkron functionnek.
+        // Útvonal: a tárhely szabálya csak a saját mappába (<userId>/…)
+        // enged feltölteni, ezért nem ai-jobs/… az első mappa.
+        let inputPath: string | undefined;
+        if (file) {
+          const client = getSupabase()!;
+          const userId = data.session.user.id;
+          const square = await squarePngForAi(file);
+          const ext =
+            square.type === "image/png" ? "png" : square.type === "image/webp" ? "webp" : "jpg";
+          inputPath = `${userId}/ai-jobs/input-${Date.now()}.${ext}`;
+          const { error: uploadError } = await client.storage
+            .from("post-media")
+            .upload(inputPath, square, { contentType: square.type });
+          if (uploadError) {
+            working.remove();
+            addBubble("A kép feltöltése nem sikerült, próbáld újra.", false);
+            return;
+          }
+        }
         const res = await fetch("/api/ai-image", {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ prompt: text, inputPath }),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok || !body.resultPath) {

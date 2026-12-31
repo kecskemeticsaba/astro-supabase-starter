@@ -2,6 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import { getSupabase } from "../utils/database";
+import { publicDisplayName, publicUsername } from "../utils/privacy";
 
 export const prerender = false;
 
@@ -23,8 +24,10 @@ const { data: profileRows } = supabase && userIds.length > 0
   : { data: [] };
 const profiles = new Map((profileRows ?? []).map((p) => [p.id, p]));
 const nameOf = (id: string) =>
-  profiles.get(id)?.display_name || profiles.get(id)?.username || "Tag";
+  publicDisplayName(profiles.get(id)?.display_name, profiles.get(id)?.username, "Tag");
 const usernameOf = (id: string) => profiles.get(id)?.username ?? "";
+const publicUsernameOf = (id: string) =>
+  publicUsername(profiles.get(id)?.username, profiles.get(id)?.display_name);
 const avatarOf = (id: string) => profiles.get(id)?.avatar_url ?? null;
 
 type Stat = { wins: number; battles: number; points: number };
@@ -79,7 +82,7 @@ const medals = ["👑", "🥈", "🥉"];
               ) : (
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
               )}
-              <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
+              <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{publicUsernameOf(row.id)}</span></span>
               <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
             </a>
           ))}
@@ -96,7 +99,7 @@ const medals = ["👑", "🥈", "🥉"];
             ) : (
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-purple-500/40 bg-purple-950/60">⚡</span>
             )}
-            <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{usernameOf(row.id)}</span></span>
+            <span class="min-w-0 flex-1 font-bold text-purple-100">{nameOf(row.id)} <span class="font-normal text-purple-300/60">@{publicUsernameOf(row.id)}</span></span>
             <span class="text-sm text-purple-200">{row.wins} győzelem · {row.battles} párbaj · {row.points} pont</span>
           </a>
         ))}

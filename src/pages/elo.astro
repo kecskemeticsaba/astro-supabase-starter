@@ -423,6 +423,7 @@ export const prerender = false;
 <script is:inline src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
   import { getSupabase } from "../utils/database";
+  import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
   import { claimScheduledReminders, initBattleInviteList, initScheduledLives, notifyBattleInvite, notifyFollowersLive, recordBattleResult } from "../utils/community-client";
   import { Capacitor } from "@capacitor/core";
   import { NativeBiometric } from "@capgo/capacitor-native-biometric";
@@ -613,7 +614,7 @@ export const prerender = false;
       const points = Number(value?.points) || 0;
       const prev = gifters.get(id);
       if (!prev || points > prev.points) {
-        gifters.set(id, { name: String(value?.name ?? prev?.name ?? "Valaki"), points });
+        gifters.set(id, { name: publicDisplayName(String(value?.name ?? prev?.name ?? "Valaki"), id, "Valaki"), points });
       }
     }
   }
@@ -626,7 +627,7 @@ export const prerender = false;
   function recordTroll(targetId: string, targetName: string) {
     if (!targetId) return;
     const prev = trolls.get(targetId);
-    trolls.set(targetId, { name: targetName || prev?.name || "Valaki", count: (prev?.count ?? 0) + 1 });
+    trolls.set(targetId, { name: publicDisplayName(targetName || prev?.name, targetId, "Valaki"), count: (prev?.count ?? 0) + 1 });
   }
   function mergeTrolls(all: unknown): boolean {
     if (!all || typeof all !== "object") return false;
@@ -634,7 +635,7 @@ export const prerender = false;
       const count = Number(value?.count) || 0;
       const prev = trolls.get(id);
       if (!prev || count > prev.count) {
-        trolls.set(id, { name: String(value?.name ?? prev?.name ?? "Valaki"), count });
+        trolls.set(id, { name: publicDisplayName(String(value?.name ?? prev?.name ?? "Valaki"), id, "Valaki"), count });
       }
     }
     return true;
@@ -658,7 +659,7 @@ export const prerender = false;
     msgEl.classList.add("hidden");
   }
   function escapeHtml(text: string) {
-    return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    return maskEmailsInText(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
   }
 
   async function fetchToken(body: Record<string, unknown>) {
@@ -1238,7 +1239,7 @@ export const prerender = false;
     const listEl2 = document.getElementById("mod-list");
     if (listEl2) {
       listEl2.textContent = moderators.size
-        ? `🛡️ Moderátorok: ${[...moderators].map((id) => "@" + id).join(", ")}`
+        ? `🛡️ Moderátorok: ${[...moderators].map((id) => "@" + publicUsername(id)).join(", ")}`
         : "Még nincs kijelölt moderátor ebben az adásban.";
     }
     const box = document.getElementById("mod-participants");
@@ -1247,7 +1248,7 @@ export const prerender = false;
         { identity: myIdentity, name: `${myName} (te)` },
       ];
       room.remoteParticipants.forEach((participant: any) => {
-        people.push({ identity: participant.identity, name: participant.name || participant.identity });
+        people.push({ identity: participant.identity, name: publicDisplayName(participant.name, participant.identity) });
       });
       box.innerHTML = "";
       for (const person of people) {
@@ -1308,6 +1309,7 @@ export const prerender = false;
   // buborék színe és jelzése mutatja, melyik csapatnak szól a komment
   // (bal = lila 🟣, jobb = rózsaszín 🔴).
   function addChat(name: string, text: string, teamId = "", teamName = "", senderId = "", msgId = "") {
+    name = publicDisplayName(name, senderId || null);
     text = censorText(text);
     const side = isBattle ? chatTeamSide(teamId) : "";
     const p = document.createElement("p");
@@ -1630,7 +1632,7 @@ export const prerender = false;
         participant.permissions?.canPublish === true ||
         (participant.trackPublications && participant.trackPublications.size > 0);
       if (canPublish) {
-        publisherNames.set(participant.identity, participant.name || participant.identity);
+        publisherNames.set(participant.identity, publicDisplayName(participant.name, participant.identity));
       } else if (participant.permissions?.canPublish === false) {
         // Csak a biztosan nézőt (canPublish kifejezetten false) vesszük ki.
         // Ha a jogosultság még nem érkezett meg (undefined) és az ellenfél
@@ -2602,8 +2604,8 @@ export const prerender = false;
     room
       .on(LK.RoomEvent.TrackSubscribed, (track: any, _pub: any, participant: any) => {
         if (track.kind === "video") {
-          publisherNames.set(participant.identity, participant.name || participant.identity);
-          attachVideo(track, participant.identity, participant.name || participant.identity, false);
+          publisherNames.set(participant.identity, publicDisplayName(participant.name, participant.identity));
+          attachVideo(track, participant.identity, publicDisplayName(participant.name, participant.identity), false);
           refreshBattleBar();
           refreshGiftPanel();
         } else if (track.kind === "audio") {
@@ -2624,18 +2626,18 @@ export const prerender = false;
         // ajándék gombok mindkét félnél aktívak legyenek, amint mindketten
         // bent vannak – ne csak a videósáv feliratkozásakor.
         if (participant.permissions?.canPublish !== false) {
-          publisherNames.set(participant.identity, participant.name || participant.identity);
+          publisherNames.set(participant.identity, publicDisplayName(participant.name, participant.identity));
         }
         updateViewerCount();
         refreshBattleBar();
         refreshGiftPanel();
-        addSystemChat(`👋 ${participant.name || participant.identity} csatlakozott`);
+        addSystemChat(`👋 ${publicDisplayName(participant.name, participant.identity)} csatlakozott`);
         renderModerators();
         window.setTimeout(broadcastLiveState, 800);
         void ensureCamera();
       })
       .on(LK.RoomEvent.TrackPublished, (_pub: any, participant: any) => {
-        publisherNames.set(participant.identity, participant.name || participant.identity);
+        publisherNames.set(participant.identity, publicDisplayName(participant.name, participant.identity));
         refreshBattleBar();
         refreshGiftPanel();
       })
@@ -2888,8 +2890,8 @@ export const prerender = false;
     room.remoteParticipants.forEach((participant: any) => {
       participant.trackPublications.forEach((pub: any) => {
         if (pub.kind === "video" && pub.track && pub.isSubscribed) {
-          publisherNames.set(participant.identity, participant.name || participant.identity);
-          attachVideo(pub.track, participant.identity, participant.name || participant.identity, false);
+          publisherNames.set(participant.identity, publicDisplayName(participant.name, participant.identity));
+          attachVideo(pub.track, participant.identity, publicDisplayName(participant.name, participant.identity), false);
         }
       });
     });
@@ -3264,7 +3266,7 @@ export const prerender = false;
         card.className = "tesla-card flex w-full max-w-full min-w-0 flex-wrap items-center justify-between gap-3";
         card.innerHTML = `
           <div class="min-w-0 flex-1 basis-48">
-            <p class="truncate font-bold text-purple-100">${r.kind === "parbaj" ? "⚔️ PÁRBAJ" : "🔴 ÉLŐ"} – ${escapeHtml(r.host)}</p>
+            <p class="truncate font-bold text-purple-100">${r.kind === "parbaj" ? "⚔️ PÁRBAJ" : "🔴 ÉLŐ"} – ${escapeHtml(publicDisplayName(null, r.host))}</p>
             <p class="text-sm text-purple-300/70">👁 ${r.participants} résztvevő</p>
           </div>
           <div class="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -3272,13 +3274,13 @@ export const prerender = false;
             ${r.kind === "parbaj" ? `<button data-join class="flex-1 whitespace-nowrap rounded-full bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white hover:bg-fuchsia-500 sm:flex-none sm:px-4 sm:text-base">⚔️ Csatlakozom</button>` : `<button data-guest class="flex-1 whitespace-nowrap rounded-full bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-500 sm:flex-none sm:px-4 sm:text-base">👥 Vendégként csatlakozom</button>`}
           </div>`;
         card.querySelector("[data-watch]")!.addEventListener("click", () =>
-          join({ room: r.room, publish: false }, `${r.kind === "parbaj" ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${r.host}`),
+          join({ room: r.room, publish: false }, `${r.kind === "parbaj" ? "⚔️ Párbaj" : "🔴 Élő adás"} – ${publicDisplayName(null, r.host)}`),
         );
         card.querySelector("[data-join]")?.addEventListener("click", () =>
-          join({ room: r.room, publish: true }, `⚔️ Párbaj – ${r.host} ellen`),
+          join({ room: r.room, publish: true }, `⚔️ Párbaj – ${publicDisplayName(null, r.host)} ellen`),
         );
         card.querySelector("[data-guest]")?.addEventListener("click", () =>
-          join({ room: r.room, publish: true, guest: true }, `👥 Vendég vagy ${r.host} élő adásában`),
+          join({ room: r.room, publish: true, guest: true }, `👥 Vendég vagy ${publicDisplayName(null, r.host)} élő adásában`),
         );
         listEl.appendChild(card);
       }

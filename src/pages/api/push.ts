@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@supabase/supabase-js";
 import { createSign } from "node:crypto";
+import { publicDisplayName } from "../../utils/privacy";
 
 export const prerender = false;
 
@@ -127,7 +128,7 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false }, 500);
   }
 
-  const actorName = actor?.display_name || actor?.username || "Valaki";
+  const actorName = publicDisplayName(actor?.display_name, actor?.username, "Valaki");
   const { body: text, url } = TEXTS[type];
   let sent = 0;
   for (const row of tokens) {

@@ -1,0 +1,66 @@
+// Adatvédelem: a felhasználók e-mail (Gmail) címe és az abból képzett
+// név ne legyen látható másoknak. Korábban az ensureProfile az e-mail
+// @ előtti részéből képezte a username-t (`<email-eleje>_<8 hex>`) és a
+// display_name-t (`<email-eleje>`), így a Gmail-cím eleje mindenhol
+// látszott. Ezeket a megjelenítéskor maszkoljuk (adatbázist nem írunk át),
+// a profil linkje továbbra is az eredeti username-mel működik.
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+
+/** Szövegben szereplő e-mail címek elrejtése megjelenítéskor. */
+export function maskEmailsInText(text: string): string {
+  return text.replace(EMAIL_RE, '[e-mail cím rejtve]')
+}
+
+/**
+ * E-mailből képzett-e a név/username pár?
+ * - display_name vagy username e-mail-szerű (@ jelet tartalmaz), vagy
+ * - username `<eleje>_<8 hex>` mintájú és a display_name pontosan az
+ *   eleje (vagy nincs display_name, így nem tudjuk, hogy választott név-e).
+ */
+function emailDerived(
+  displayName: string | null | undefined,
+  username: string | null | undefined,
+): { derived: boolean; suffix: string | null } {
+  const display = (displayName ?? '').trim()
+  const user = (username ?? '').trim()
+  const match = user.match(/^(.+)_([0-9a-f]{8})$/i)
+  const suffix = match ? match[2].toLowerCase() : null
+  if (display.includes('@') || user.includes('@')) return { derived: true, suffix }
+  if (match && match[1].toLowerCase() !== 'vybe') {
+    if (!display || display.toLowerCase() === match[1].toLowerCase()) {
+      return { derived: true, suffix }
+    }
+  }
+  return { derived: false, suffix }
+}
+
+/** Más felhasználóknak mutatható név: e-mail-eredetű név helyett „VYBE tag”. */
+export function publicDisplayName(
+  displayName: string | null | undefined,
+  username: string | null | undefined,
+  fallback = 'VYBE tag',
+): string {
+  const display = (displayName ?? '').trim()
+  const user = (username ?? '').trim()
+  const { derived } = emailDerived(display, user)
+  if (display && !derived) return maskEmailsInText(display)
+  if (user && !derived) return maskEmailsInText(user)
+  return fallback
+}
+
+/**
+ * Más felhasználóknak mutatható @username (@ jel nélkül).
+ * E-mail-eredetű username helyett `vybe_<8 hex>` látszik; a profil
+ * linkjéhez továbbra is az eredeti username-et kell használni.
+ */
+export function publicUsername(
+  username: string | null | undefined,
+  displayName?: string | null,
+): string {
+  const user = (username ?? '').trim()
+  if (!user) return ''
+  const { derived, suffix } = emailDerived(displayName, user)
+  if (!derived) return maskEmailsInText(user)
+  return suffix ? `vybe_${suffix}` : 'vybe_tag'
+}

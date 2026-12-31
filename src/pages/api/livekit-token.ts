@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro'
 import { getSupabase } from '../../utils/database'
 import { createAccessToken, liveKitConfig } from '../../utils/livekit'
+import { publicDisplayName } from '../../utils/privacy'
 
 export const prerender = false
 
@@ -36,10 +37,9 @@ export const POST: APIRoute = async ({ request }) => {
     .eq('id', userData.user.id)
     .single()
 
-  const username =
-    profile?.username ??
-    (userData.user.email ?? 'felhasznalo').split('@')[0].replace(/[^a-zA-Z0-9_.-]/g, '').toLowerCase()
-  const displayName = profile?.display_name ?? username
+  // Adatvédelem: profil nélküli usernél sem az e-mailből képezzük a nevet.
+  const username = profile?.username ?? `vybe_${userData.user.id.slice(0, 8)}`
+  const displayName = publicDisplayName(profile?.display_name, username)
 
   let body: { room?: string; publish?: boolean; battle?: boolean } = {}
   try {

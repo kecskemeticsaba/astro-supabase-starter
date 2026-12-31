@@ -2,6 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import { fetchGroups, fetchGroupMemberCount } from "../utils/community";
+import { maskEmailsInText } from "../utils/privacy";
 import { isSupabaseConfigured } from "../utils/database";
 
 export const prerender = false;
@@ -54,9 +55,9 @@ for (const group of groups) {
     {groups.map((group) => (
       <article class="tesla-card mb-4">
         <h2 class="text-2xl font-bold">
-          <a href={`/groups/${group.slug}`} class="text-purple-300 hover:underline">{group.name}</a>
+          <a href={`/groups/${group.slug}`} class="text-purple-300 hover:underline">{maskEmailsInText(group.name)}</a>
         </h2>
-        {group.description && <p class="mt-1 text-purple-100/80">{group.description}</p>}
+        {group.description && <p class="mt-1 text-purple-100/80">{maskEmailsInText(group.description)}</p>}
         <p class="mt-2 text-sm text-purple-300/70">{counts.get(group.id) ?? 0} tag</p>
       </article>
     ))}

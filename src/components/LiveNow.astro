@@ -23,6 +23,7 @@
 
 <script>
   import { getSupabase } from "../utils/database";
+  import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
 
   interface LiveRoom {
     room: string;
@@ -35,11 +36,11 @@
   const section = document.getElementById("vybe-live-now");
   const list = document.getElementById("vybe-live-now-list");
   // username -> { name, avatar }
-  const profileCache = new Map<string, { name: string; avatar: string }>();
+  const profileCache = new Map<string, { name: string; avatar: string; publicUser?: string }>();
   let lastSignature = "";
 
   function escapeHtml(text: string) {
-    return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    return maskEmailsInText(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
   }
 
   async function loadProfiles(hosts: string[]) {
@@ -55,7 +56,8 @@
       for (const row of data ?? []) {
         if (row.username) {
           profileCache.set(row.username, {
-            name: row.display_name || row.username,
+            name: publicDisplayName(row.display_name, row.username),
+            publicUser: publicUsername(row.username, row.display_name),
             avatar: row.avatar_url || "",
           });
         }
@@ -67,7 +69,7 @@
 
   function cardHtml(r: LiveRoom) {
     const profile = profileCache.get(r.host);
-    const name = profile?.name || r.host;
+    const name = profile?.name || publicDisplayName(null, r.host);
     const avatar = profile?.avatar || "";
     const isBattle = r.kind === "parbaj";
     const watchUrl = `/elo?room=${encodeURIComponent(r.room)}&mode=watch`;
@@ -93,7 +95,7 @@
               🔴 ${isBattle ? "ÉLŐ PÁRBAJ" : "ÉLŐ"}
             </span>
             <span class="block truncate font-black text-purple-100">${escapeHtml(name)}</span>
-            <span class="block truncate text-sm text-purple-300/80">@${escapeHtml(r.host)} · ${status}</span>
+            <span class="block truncate text-sm text-purple-300/80">@${escapeHtml(profile?.publicUser || publicUsername(r.host))} · ${status}</span>
             <span class="block text-sm text-purple-300/70">👁 ${r.participants} résztvevő</span>
           </span>
         </a>

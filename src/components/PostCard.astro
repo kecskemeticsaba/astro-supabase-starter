@@ -1,6 +1,7 @@
 ---
 import type { PostWithAuthor } from "../utils/community";
 import { formatDate } from "../utils/community";
+import { maskEmailsInText, publicDisplayName, publicUsername } from "../utils/privacy";
 import { extractYouTubeId, extractTikTokId, extractTikTokShortLink, extractSunoId, extractSunoShortLink } from "../utils/embeds";
 
 interface Props {
@@ -9,7 +10,7 @@ interface Props {
 }
 
 const { post, liked = false } = Astro.props;
-const authorName = post.author?.display_name || post.author?.username || "Ismeretlen";
+const authorName = publicDisplayName(post.author?.display_name, post.author?.username, "Ismeretlen");
 const authorHref = post.author?.username ? `/profile/${post.author.username}` : "#";
 const youTubeId = extractYouTubeId(post.content ?? "");
 const tikTokId = extractTikTokId(post.content ?? "");
@@ -18,7 +19,7 @@ const sunoId = extractSunoId(post.content ?? "");
 const sunoShortLink = sunoId ? null : extractSunoShortLink(post.content ?? "");
 // Hashtagek kattintható linkként: a szöveget részekre bontjuk, a #címke
 // a hashtag oldalára visz, a többi rész sima szöveg marad.
-const contentParts = (post.content ?? "").split(/(#[\p{L}\p{N}_]{1,40})/gu);
+const contentParts = maskEmailsInText(post.content ?? "").split(/(#[\p{L}\p{N}_]{1,40})/gu);
 const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
 ---
 
@@ -37,7 +38,7 @@ const isHashtag = (part: string) => /^#[\p{L}\p{N}_]{1,40}$/u.test(part);
       )}
       <span>
         {authorName}
-        {post.author?.username && <span class="ml-2 font-normal text-purple-300/60">@{post.author.username}</span>}
+        {post.author?.username && <span class="ml-2 font-normal text-purple-300/60">@{publicUsername(post.author.username, post.author.display_name)}</span>}
       </span>
     </a>
     <time class="text-sm text-purple-300/60">{formatDate(post.created_at)}</time>

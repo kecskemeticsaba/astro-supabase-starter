@@ -2,6 +2,7 @@
 import Layout from "../components/Layout.astro";
 import EnvNotice from "../components/EnvNotice.astro";
 import { fetchPostsByMediaType } from "../utils/community";
+import { maskEmailsInText, publicUsername } from "../utils/privacy";
 
 export const prerender = false;
 
@@ -47,12 +48,12 @@ const audioPosts = (await fetchPostsByMediaType("audio", 50)).filter(
             type="button"
             class="vc-song flex items-center gap-3 rounded-2xl border border-purple-500/40 bg-purple-950/50 p-3 text-left hover:border-fuchsia-400/70"
             data-url={post.media_url}
-            data-title={post.content}
+            data-title={maskEmailsInText(post.content ?? "")}
           >
             <span class="vc-song-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600 text-lg">▶️</span>
             <span class="min-w-0">
-              <span class="block truncate font-bold text-purple-100">{post.content}</span>
-              <span class="block text-xs text-purple-300/60">@{post.author?.username ?? "tag"}</span>
+              <span class="block truncate font-bold text-purple-100">{maskEmailsInText(post.content ?? "")}</span>
+              <span class="block text-xs text-purple-300/60">@{publicUsername(post.author?.username, post.author?.display_name) || "tag"}</span>
             </span>
           </button>
         ))}

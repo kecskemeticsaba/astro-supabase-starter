@@ -1,0 +1,141 @@
+---
+import Layout from "../components/Layout.astro";
+import EnvNotice from "../components/EnvNotice.astro";
+
+export const prerender = false;
+---
+
+<Layout title="AI Segéd | VYBE">
+  <EnvNotice />
+
+  <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🤖 VYBE AI Segéd</h1>
+  <p class="mb-6 text-purple-300/70">
+    Kérdezz bátran az AI segédtől: ötlet, szöveg, tanács — magyarul válaszol.
+  </p>
+
+  <p id="ai-status" class="mb-4 hidden rounded-2xl border border-purple-500/40 bg-purple-950/60 px-4 py-3 text-purple-200"></p>
+
+  <div
+    id="ai-messages"
+    class="mb-4 flex min-h-[40vh] flex-col gap-3 rounded-3xl border border-purple-500/30 bg-purple-950/40 p-4"
+  >
+    <div class="max-w-[85%] self-start rounded-2xl rounded-bl-md bg-purple-800/70 px-4 py-3 text-purple-50">
+      Szia! Én vagyok a VYBE AI Segéd. 🤖 Miben segítsek?
+    </div>
+  </div>
+
+  <form id="ai-form" class="flex items-end gap-2">
+    <textarea
+      id="ai-input"
+      rows="2"
+      maxlength="1000"
+      placeholder="Írd ide a kérdésed…"
+      class="min-w-0 flex-1 resize-none rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 text-purple-50 placeholder-purple-300/50 outline-none focus:border-fuchsia-400"
+    ></textarea>
+    <button
+      id="ai-send"
+      type="submit"
+      class="shrink-0 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-3 font-black text-white shadow-[0_0_18px_rgba(192,38,211,0.5)] disabled:opacity-50"
+    >
+      Küldés ➤
+    </button>
+  </form>
+  <p class="mt-2 text-xs text-purple-300/60">Enter = küldés, Shift+Enter = új sor. Csak bejelentkezett tagok használhatják.</p>
+</Layout>
+
+<script>
+  import { getSupabase, isSupabaseConfigured } from "../utils/database";
+
+  type ChatMessage = { role: "user" | "assistant"; content: string };
+  const history: ChatMessage[] = [];
+
+  const box = document.getElementById("ai-messages") as HTMLDivElement;
+  const form = document.getElementById("ai-form") as HTMLFormElement;
+  const input = document.getElementById("ai-input") as HTMLTextAreaElement;
+  const sendBtn = document.getElementById("ai-send") as HTMLButtonElement;
+  const status = document.getElementById("ai-status") as HTMLParagraphElement;
+
+  function showStatus(text: string) {
+    status.textContent = text;
+    status.classList.remove("hidden");
+  }
+
+  function addBubble(text: string, mine: boolean): HTMLDivElement {
+    const div = document.createElement("div");
+    div.className = mine
+      ? "max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-white"
+      : "max-w-[85%] self-start whitespace-pre-wrap rounded-2xl rounded-bl-md bg-purple-800/70 px-4 py-3 text-purple-50";
+    div.textContent = text;
+    box.appendChild(div);
+    div.scrollIntoView({ behavior: "smooth", block: "end" });
+    return div;
+  }
+
+  // Be van-e kapcsolva az AI segéd a szerveren?
+  fetch("/api/ai-chat")
+    .then((r) => r.json())
+    .then((d) => {
+      if (!d?.configured) {
+        showStatus("Az AI segéd még nincs bekapcsolva. Szólj az adminnak, hogy állítsa be a kulcsot.");
+        sendBtn.disabled = true;
+        input.disabled = true;
+      }
+    })
+    .catch(() => undefined);
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || sendBtn.disabled) return;
+
+    if (!isSupabaseConfigured() || !getSupabase()) {
+      showStatus("A bejelentkezés nem ellenőrizhető. Jelentkezz be újra.");
+      return;
+    }
+    const { data } = await getSupabase()!.auth.getSession();
+    if (!data.session) {
+      showStatus("Az AI segédet csak bejelentkezett tagok használhatják. Lépj be a Belépés menüben!");
+      return;
+    }
+
+    input.value = "";
+    addBubble(text, true);
+    history.push({ role: "user", content: text });
+    const typing = addBubble("🤖 gépel…", false);
+    sendBtn.disabled = true;
+
+    try {
+      const res = await fetch("/api/ai-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`,
+        },
+        body: JSON.stringify({ messages: history.slice(-10) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      typing.remove();
+      if (!res.ok || !body.reply) {
+        addBubble(body.error || "Hiba történt, próbáld újra.", false);
+        history.pop();
+      } else {
+        addBubble(body.reply, false);
+        history.push({ role: "assistant", content: body.reply });
+      }
+    } catch {
+      typing.remove();
+      addBubble("Nincs kapcsolat a szerverrel, próbáld újra.", false);
+      history.pop();
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  });
+</script>

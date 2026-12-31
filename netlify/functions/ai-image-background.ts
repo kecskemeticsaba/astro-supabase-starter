@@ -272,12 +272,17 @@ export const handler = async (event: {
       const fileName =
         imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg'
       // Erős átalakítási utasítás: a nyers (gyakran magyar, rövid) prompttal
-      // a modell hajlamos szinte változatlanul visszaadni a képet.
+      // a modell hajlamos szinte változatlanul visszaadni a képet, túl erős
+      // háttér-utasítással viszont a személy tűnhet el róla. Ezért a
+      // személy-megőrzés a legerősebb szabály, és csak a háttér változik.
       const editPrompt =
-        `Edit this photo as instructed: ${prompt}. ` +
-        'Keep the person, their face, pose and clothing recognizable and unchanged. ' +
-        'Actually change the scene/background as described — do not return the original photo unchanged. ' +
-        'Make the requested elements clearly visible, photorealistic, high quality.'
+        'Edit this photo. The person in the photo MUST remain in the image, ' +
+        'in the foreground, with the same face, pose and clothing, clearly ' +
+        'visible and recognizable. Only change the background/scene around ' +
+        `the person as instructed: ${prompt}. ` +
+        'Do not remove the person. Do not return only the background or ' +
+        'only the requested object. Photorealistic, high quality, natural ' +
+        'lighting matching the new background.'
       const editWith = (editModel: string, withQuality: boolean) => {
         const upstream = new FormData()
         upstream.append('model', editModel)

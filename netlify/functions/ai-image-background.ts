@@ -84,21 +84,62 @@ export const handler = async (event: {
   const errorPath = `ai-jobs/${userId}/${jobId}.error.json`
 
   const fail = async (message: string) => {
-    await admin.storage
+    const { error: failUploadError } = await admin.storage
       .from(BUCKET)
       .upload(errorPath, Buffer.from(JSON.stringify({ error: message }), 'utf-8'), {
         contentType: 'application/json',
         upsert: true,
       })
-      .catch(() => undefined)
+    if (failUploadError) {
+      console.error('[ai-image] error.json feltöltési hiba:', failUploadError.message)
+    }
   }
+
+  type OpenAiResult = {
+    ok: boolean
+    b64: string
+    status: number
+    code: string
+    message: string
+  }
+
+  // Egy OpenAI Images hívás; hiba esetén naplózza a státuszt/kódot/üzenetet
+  // (kulcsot soha), hogy a Netlify function logban látszódjon az ok.
+  const callOpenAi = async (
+    label: string,
+    url: string,
+    init: RequestInit,
+  ): Promise<OpenAiResult> => {
+    const res = await fetch(url, init)
+    const data = (await res.json().catch(() => null)) as {
+      data?: { b64_json?: string }[]
+      error?: { code?: string; message?: string }
+    } | null
+    if (!res.ok) {
+      const code = data?.error?.code ?? ''
+      const message = data?.error?.message ?? ''
+      console.error(
+        `[ai-image] OpenAI hiba (${label}): status=${res.status} code=${code} message=${message}`,
+      )
+      return { ok: false, b64: '', status: res.status, code, message }
+    }
+    const b64 = data?.data?.[0]?.b64_json
+    if (!b64) {
+      console.error(`[ai-image] OpenAI üres válasz (${label}): status=${res.status}`)
+      return { ok: false, b64: '', status: res.status, code: 'empty_response', message: '' }
+    }
+    return { ok: true, b64, status: res.status, code: '', message: '' }
+  }
+
+  const isModeration = (r: OpenAiResult) =>
+    !r.ok && (r.code === 'moderation_blocked' || /moderation|safety system/i.test(r.message))
 
   try {
     const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64 : ''
     const imageType = typeof body.imageType === 'string' ? body.imageType : ''
     const model = readEnv('OPENAI_IMAGE_MODEL') ?? 'gpt-image-1'
 
-    let res: Response
+    let result: OpenAiResult
     if (imageBase64) {
       if (!ALLOWED_TYPES.includes(imageType)) {
         await fail('Csak PNG, JPG vagy WEBP képet tudok átalakítani.')
@@ -109,73 +150,91 @@ export const handler = async (event: {
         await fail('A kép túl nagy: legfeljebb 10 MB lehet.')
         return accepted
       }
-      const upstream = new FormData()
-      upstream.append('model', model)
-      upstream.append(
-        'image[]',
-        new Blob([new Uint8Array(bytes)], { type: imageType }),
-        imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg',
-      )
-      upstream.append('prompt', prompt)
-      upstream.append('size', '1024x1024')
-      upstream.append('quality', 'medium')
-      res = await fetch('https://api.openai.com/v1/images/edits', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}` },
-        body: upstream,
-      })
+      const fileName =
+        imageType === 'image/png' ? 'kep.png' : imageType === 'image/webp' ? 'kep.webp' : 'kep.jpg'
+      const editWith = (editModel: string) => {
+        const upstream = new FormData()
+        upstream.append('model', editModel)
+        upstream.append(
+          'image[]',
+          new Blob([new Uint8Array(bytes)], { type: imageType }),
+          fileName,
+        )
+        upstream.append('prompt', prompt)
+        upstream.append('size', '1024x1024')
+        upstream.append('quality', 'medium')
+        return callOpenAi(`edits/${editModel}`, 'https://api.openai.com/v1/images/edits', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: upstream,
+        })
+      }
+      result = await editWith(model)
+      if (!result.ok && !isModeration(result) && model !== 'gpt-image-1-mini') {
+        // Tartalék: ha a gpt-image-1 nem elérhető (pl. szervezeti
+        // ellenőrzés), a mini modell gyakran enélkül is működik.
+        result = await editWith('gpt-image-1-mini')
+      }
     } else {
-      res = await fetch('https://api.openai.com/v1/images/generations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          prompt,
-          size: '1024x1024',
-          quality: 'medium',
-          n: 1,
-        }),
-      })
+      const generateWith = (genModel: string, extra: Record<string, unknown>) =>
+        callOpenAi(
+          `generations/${genModel}`,
+          'https://api.openai.com/v1/images/generations',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({ model: genModel, prompt, size: '1024x1024', n: 1, ...extra }),
+          },
+        )
+      result = await generateWith(model, { quality: 'medium' })
+      if (!result.ok && !isModeration(result) && model !== 'dall-e-3') {
+        // Tartalék: dall-e-3 szervezeti ellenőrzés nélkül is elérhető.
+        result = await generateWith('dall-e-3', {
+          quality: 'standard',
+          response_format: 'b64_json',
+        })
+      }
     }
 
-    const data = (await res.json().catch(() => null)) as {
-      data?: { b64_json?: string }[]
-      error?: { code?: string; message?: string }
-    } | null
-
-    if (!res.ok) {
-      // A részletes hiba (kulcs, egyenleg) nem tartozik a tagra,
-      // csak a tartalom-moderációt jelezzük általánosan.
-      const code = data?.error?.code ?? ''
-      const message = data?.error?.message ?? ''
-      if (code === 'moderation_blocked' || /moderation|safety system/i.test(message)) {
+    if (!result.ok) {
+      // A részletes hiba a logba kerül; a tagnak csak az ok kategóriája.
+      const err = result
+      if (isModeration(err)) {
         await fail('Ezt a képet az AI nem készítheti el, próbálj más leírást.')
+      } else if (/verif/i.test(err.message)) {
+        await fail(
+          'A képkészítéshez az adminnak ellenőriznie kell az OpenAI fiókját (szervezeti ellenőrzés). Szólj az adminnak!',
+        )
+      } else if (
+        err.code === 'insufficient_quota' ||
+        /insufficient_quota|billing/i.test(err.message)
+      ) {
+        await fail('Az AI egyenleg elfogyott, szólj az adminnak!')
       } else {
         await fail('A képkészítés nem sikerült. Próbáld újra később, vagy szólj az adminnak.')
       }
       return accepted
     }
 
-    const b64 = data?.data?.[0]?.b64_json
-    if (!b64) {
-      await fail('Az AI nem adott vissza képet, próbáld újra.')
-      return accepted
-    }
-
     const { error: uploadError } = await admin.storage
       .from(BUCKET)
-      .upload(resultPath, Buffer.from(b64, 'base64'), {
+      .upload(resultPath, Buffer.from(result.b64, 'base64'), {
         contentType: 'image/png',
         cacheControl: '604800',
         upsert: true,
       })
     if (uploadError) {
+      console.error('[ai-image] Supabase feltöltési hiba:', uploadError.message)
       await fail('A kész képet nem sikerült elmenteni, próbáld újra.')
     }
-  } catch {
+  } catch (err) {
+    console.error(
+      '[ai-image] Váratlan hiba:',
+      err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    )
     await fail('A képkészítés most nem elérhető, próbáld újra kicsit később.')
   }
 

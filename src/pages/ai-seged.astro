@@ -10,10 +10,10 @@ export const prerender = false;
 
   <h1 class="mb-2 bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-4xl font-black text-transparent">🤖 VYBE AI Segéd</h1>
   <p class="mb-6 text-purple-300/70">
-    Kérdezz bátran az AI segédtől: ötlet, szöveg, tanács — magyarul válaszol. Vagy készíttess vele képet!
+    Kérdezz bátran az AI segédtől: ötlet, szöveg, tanács — magyarul válaszol. Vagy készíttess vele képet és zenét!
   </p>
 
-  <div class="mb-4 flex gap-2">
+  <div class="mb-4 flex flex-wrap gap-2">
     <button
       id="ai-mode-chat"
       type="button"
@@ -27,6 +27,13 @@ export const prerender = false;
       class="flex-1 rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200"
     >
       🎨 Kép készítés / átalakítás
+    </button>
+    <button
+      id="ai-mode-music"
+      type="button"
+      class="flex-1 rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200"
+    >
+      🎵 Zene készítés
     </button>
   </div>
 
@@ -64,6 +71,31 @@ export const prerender = false;
     <p class="mt-2 text-xs text-purple-300/60">A képkészítés az admin OpenAI egyenlegéből fizetődik.</p>
   </div>
 
+  <div id="ai-music-tools" class="mb-3 hidden">
+    <p id="ai-music-status" class="mb-3 hidden rounded-2xl border border-purple-500/40 bg-purple-950/60 px-4 py-3 text-purple-200"></p>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 font-bold text-purple-200">
+        Hossz:
+        <select
+          id="ai-music-length"
+          class="rounded-2xl border border-purple-500/50 bg-purple-950/70 px-3 py-2 font-bold text-purple-50 outline-none focus:border-fuchsia-400"
+        >
+          <option value="30000">30 másodperc</option>
+          <option value="60000" selected>1 perc</option>
+          <option value="120000">2 perc</option>
+          <option value="180000">3 perc</option>
+        </select>
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 font-bold text-purple-200">
+        <input id="ai-music-vocals" type="checkbox" checked class="h-5 w-5 accent-fuchsia-500" />
+        Énekkel (kikapcsolva: csak hangszeres)
+      </label>
+    </div>
+    <p class="mt-2 text-xs text-purple-300/60">
+      A zenekészítés az admin ElevenLabs egyenlegéből fizetődik: kb. 0,15 dollár percenként.
+    </p>
+  </div>
+
   <form id="ai-form" class="flex items-end gap-2">
     <textarea
       id="ai-input"
@@ -88,7 +120,9 @@ export const prerender = false;
 
   type ChatMessage = { role: "user" | "assistant"; content: string };
   const history: ChatMessage[] = [];
-  let mode: "chat" | "image" = "chat";
+  let mode: "chat" | "image" | "music" = "chat";
+  let chatConfigured = true;
+  let musicConfigured = true;
   let pickedFile: File | null = null;
 
   const box = document.getElementById("ai-messages") as HTMLDivElement;
@@ -103,25 +137,48 @@ export const prerender = false;
   const previewWrap = document.getElementById("ai-preview-wrap") as HTMLDivElement;
   const preview = document.getElementById("ai-preview") as HTMLImageElement;
   const removeFileBtn = document.getElementById("ai-remove-file") as HTMLButtonElement;
+  const modeMusicBtn = document.getElementById("ai-mode-music") as HTMLButtonElement;
+  const musicTools = document.getElementById("ai-music-tools") as HTMLDivElement;
+  const musicStatus = document.getElementById("ai-music-status") as HTMLParagraphElement;
+  const musicLength = document.getElementById("ai-music-length") as HTMLSelectElement;
+  const musicVocals = document.getElementById("ai-music-vocals") as HTMLInputElement;
 
   const ACTIVE =
     "flex-1 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 font-black text-white shadow-[0_0_18px_rgba(192,38,211,0.5)]";
   const INACTIVE =
     "flex-1 rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-3 font-black text-purple-200";
 
-  function setMode(next: "chat" | "image") {
+  function applyConfiguredState() {
+    // Kulcs nélkül az adott mód gombja letiltva, a többi mód működik.
+    if (mode === "music") {
+      sendBtn.disabled = !musicConfigured;
+      input.disabled = !musicConfigured;
+    } else {
+      sendBtn.disabled = !chatConfigured;
+      input.disabled = !chatConfigured;
+    }
+  }
+
+  function setMode(next: "chat" | "image" | "music") {
     mode = next;
     modeChatBtn.className = mode === "chat" ? ACTIVE : INACTIVE;
     modeImageBtn.className = mode === "image" ? ACTIVE : INACTIVE;
+    modeMusicBtn.className = mode === "music" ? ACTIVE : INACTIVE;
     imageTools.classList.toggle("hidden", mode !== "image");
+    musicTools.classList.toggle("hidden", mode !== "music");
     input.placeholder =
       mode === "image"
         ? "Írd le, milyen képet készítsek — vagy tölts fel egy képet, és írd le, hogyan alakítsam át…"
-        : "Írd ide a kérdésed…";
+        : mode === "music"
+          ? "Írd le, milyen zenét készítsek… pl. vidám magyar popdal nyárról, női énekkel"
+          : "Írd ide a kérdésed…";
+    sendBtn.textContent = mode === "music" ? "🎵 Zene készítése" : "Küldés ➤";
+    applyConfiguredState();
     input.focus();
   }
   modeChatBtn.addEventListener("click", () => setMode("chat"));
   modeImageBtn.addEventListener("click", () => setMode("image"));
+  modeMusicBtn.addEventListener("click", () => setMode("music"));
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0] ?? null;
@@ -251,14 +308,113 @@ export const prerender = false;
     row.scrollIntoView({ behavior: "smooth", block: "end" });
   }
 
+  function addMusicResult(audioUrl: string, prompt: string) {
+    const div = document.createElement("div");
+    div.className =
+      "flex w-full max-w-[85%] flex-col gap-2 self-start rounded-2xl rounded-bl-md bg-purple-800/70 p-3";
+    const title = document.createElement("div");
+    title.className = "font-black text-purple-50";
+    title.textContent = "🎵 Elkészült a zenéd!";
+    div.appendChild(title);
+    const player = document.createElement("audio");
+    player.src = audioUrl;
+    player.controls = true;
+    player.preload = "metadata";
+    player.className = "w-full";
+    div.appendChild(player);
+    box.appendChild(div);
+    div.scrollIntoView({ behavior: "smooth", block: "end" });
+
+    const row = document.createElement("div");
+    row.className = "flex max-w-[85%] flex-wrap gap-2 self-start";
+
+    const download = document.createElement("button");
+    download.type = "button";
+    download.textContent = "⬇️ Letöltés";
+    download.className =
+      "rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-2 font-black text-purple-200";
+    download.addEventListener("click", async () => {
+      try {
+        const blob = await (await fetch(audioUrl)).blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "vybe-ai-zene.mp3";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch {
+        window.open(audioUrl, "_blank");
+      }
+    });
+    row.appendChild(download);
+
+    const publishBtn = document.createElement("button");
+    publishBtn.type = "button";
+    publishBtn.textContent = "📢 Közzéteszem a hírfolyamba";
+    publishBtn.className =
+      "rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 font-black text-white disabled:opacity-50";
+    publishBtn.addEventListener("click", async () => {
+      const client = getSupabase();
+      if (!client) return;
+      publishBtn.disabled = true;
+      publishBtn.textContent = "📢 Közzéteszem…";
+      try {
+        const { data: sessionData } = await client.auth.getSession();
+        const userId = sessionData.session?.user.id;
+        if (!userId) throw new Error("Jelentkezz be újra a közzétételhez.");
+        // A zene már fel van töltve a tárhelyre (ai-jobs/…), csak a
+        // bejegyzést kell létrehozni a meglévő publikus URL-lel.
+        const { error } = await client.from("posts").insert({
+          author_id: userId,
+          content: "🎵 AI zene: " + prompt,
+          media_url: audioUrl,
+          media_type: "audio",
+        });
+        if (error) throw new Error(error.message);
+        publishBtn.textContent = "✅ Közzétéve!";
+        const link = document.createElement("a");
+        link.href = "/";
+        link.textContent = "Megnézem a hírfolyamban ➤";
+        link.className =
+          "rounded-2xl border border-purple-500/50 bg-purple-950/70 px-4 py-2 font-black text-purple-200";
+        row.appendChild(link);
+        addBubble("Közzétettem a zenét a hírfolyamba! 🎉", false);
+      } catch (err) {
+        publishBtn.disabled = false;
+        publishBtn.textContent = "📢 Közzéteszem a hírfolyamba";
+        addBubble(
+          "Nem sikerült közzétenni: " + (err instanceof Error ? err.message : "ismeretlen hiba"),
+          false,
+        );
+      }
+    });
+    row.appendChild(publishBtn);
+
+    box.appendChild(row);
+    row.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
   // Be van-e kapcsolva az AI segéd a szerveren?
   fetch("/api/ai-chat")
     .then((r) => r.json())
     .then((d) => {
       if (!d?.configured) {
+        chatConfigured = false;
         showStatus("Az AI segéd még nincs bekapcsolva. Szólj az adminnak, hogy állítsa be a kulcsot.");
-        sendBtn.disabled = true;
-        input.disabled = true;
+        applyConfiguredState();
+      }
+    })
+    .catch(() => undefined);
+
+  // Be van-e kapcsolva a zenekészítés (ElevenLabs kulcs) a szerveren?
+  fetch("/api/ai-music")
+    .then((r) => r.json())
+    .then((d) => {
+      if (!d?.configured) {
+        musicConfigured = false;
+        musicStatus.textContent =
+          "A zenekészítés még nincs bekapcsolva. Szólj az adminnak, hogy állítsa be a kulcsot.";
+        musicStatus.classList.remove("hidden");
+        applyConfiguredState();
       }
     })
     .catch(() => undefined);
@@ -319,6 +475,77 @@ export const prerender = false;
 
     input.value = "";
     sendBtn.disabled = true;
+
+    if (mode === "music") {
+      addBubble(text, true);
+      const working = addBubble("🎵 Zenét készítek, ez eltarthat pár percig…", false);
+      try {
+        const res = await fetch("/api/ai-music", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            prompt: text,
+            lengthMs: Number(musicLength.value) || 60000,
+            instrumental: !musicVocals.checked,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.resultPath) {
+          working.remove();
+          addBubble(body.error || "Hiba történt, próbáld újra.", false);
+        } else {
+          // A zene háttérben készül; 3 mp-enként nézzük, megvan-e már.
+          const client = getSupabase()!;
+          const resultUrl = client.storage.from("post-media").getPublicUrl(body.resultPath)
+            .data.publicUrl;
+          const errorUrl = body.errorPath
+            ? client.storage.from("post-media").getPublicUrl(body.errorPath).data.publicUrl
+            : null;
+          const started = Date.now();
+          let done = false;
+          while (!done && Date.now() - started < 5 * 60 * 1000) {
+            await new Promise((r) => setTimeout(r, 3000));
+            const secs = Math.round((Date.now() - started) / 1000);
+            working.textContent = `🎵 Zenét készítek, ez eltarthat pár percig… (${secs} mp)`;
+            const bust = `?t=${Date.now()}`;
+            const audioRes = await fetch(resultUrl + bust).catch(() => null);
+            if (audioRes?.ok && (audioRes.headers.get("content-type") ?? "").startsWith("audio/")) {
+              working.remove();
+              addMusicResult(resultUrl, text);
+              done = true;
+              break;
+            }
+            if (errorUrl) {
+              const errRes = await fetch(errorUrl + bust).catch(() => null);
+              if (errRes?.ok) {
+                const errBody = await errRes.json().catch(() => null);
+                if (errBody?.error) {
+                  working.remove();
+                  addBubble(errBody.error, false);
+                  done = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!done) {
+            working.remove();
+            addBubble("A zenekészítés túl sokáig tartott. Próbáld újra kicsit később.", false);
+          }
+        }
+      } catch {
+        working.remove();
+        addBubble("Nincs kapcsolat a szerverrel, próbáld újra.", false);
+      } finally {
+        sendBtn.disabled = false;
+        applyConfiguredState();
+        input.focus();
+      }
+      return;
+    }
 
     if (mode === "image") {
       const file = pickedFile;

@@ -35,14 +35,14 @@ const members = await fetchMembers();
       <article class="tesla-card mb-4">
         {member.cover_url && (
           <a href={`/profile/${encodeURIComponent(member.username)}`} class="mb-2 block" aria-label={`${publicDisplayName(member.display_name, member.username)} profilja`}>
-            <img src={member.cover_url} alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" />
+            <img src={member.cover_url} alt="" class="h-auto max-h-64 w-full rounded-2xl border border-purple-500/40 bg-purple-950/60 object-contain" loading="lazy" />
           </a>
         )}
         <div class="flex items-center gap-4">
           {member.avatar_url ? (
-            <img src={member.avatar_url} alt="" class:list={["h-14 w-14 shrink-0 rounded-full border-2 border-purple-950 object-cover", { "-mt-10 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]": member.cover_url }]} loading="lazy" />
+            <img src={member.avatar_url} alt="" class:list={["h-14 w-14 shrink-0 rounded-full border-2 border-purple-950 object-cover", { "shadow-[0_0_12px_rgba(157,78,221,0.6)]": member.cover_url }]} loading="lazy" />
           ) : (
-            <span class:list={["flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl", { "-mt-10 ml-2": member.cover_url }]} aria-hidden="true">⚡</span>
+            <span class:list={["flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl", { "": member.cover_url }]} aria-hidden="true">⚡</span>
           )}
           <div class="min-w-0 flex-1">
             <a href={`/profile/${encodeURIComponent(member.username)}`} class="font-bold text-purple-300 hover:underline">

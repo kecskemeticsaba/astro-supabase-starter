@@ -1224,9 +1224,9 @@ export function initMyFollowers(): void {
         .map((f) => {
           const mutual = followingIds.has(f.id)
           const cover = f.cover_url
-            ? `<a href="/profile/${encodeURIComponent(f.username)}" class="mb-2 block"><img src="${escapeHtml(f.cover_url)}" alt="" class="h-16 w-full rounded-xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+            ? `<a href="/profile/${encodeURIComponent(f.username)}" class="mb-2 block"><img src="${escapeHtml(f.cover_url)}" alt="" class="h-auto max-h-48 w-full rounded-xl border border-purple-500/40 bg-purple-950/60 object-contain" loading="lazy" /></a>`
             : ''
-          const avatarOverlap = f.cover_url ? ' -mt-8 ml-2 shadow-[0_0_12px_rgba(217,70,239,0.6)]' : ''
+          const avatarOverlap = f.cover_url ? ' shadow-[0_0_12px_rgba(217,70,239,0.6)]' : ''
           const avatar = f.avatar_url
             ? `<img src="${escapeHtml(f.avatar_url)}" alt="" class="h-12 w-12 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
             : `<span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-xl${avatarOverlap}" aria-hidden="true">⚡</span>`
@@ -2841,9 +2841,9 @@ function searchPostCardHtml(post: SearchPost): string {
   const authorName = publicDisplayName(post.author?.display_name, post.author?.username, 'Ismeretlen')
   const authorHref = post.author?.username ? `/profile/${encodeURIComponent(post.author.username)}` : '#'
   const cover = post.author?.cover_url
-    ? `<a href="${authorHref}" class="mb-2 block"><img src="${escapeHtml(post.author.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+    ? `<a href="${authorHref}" class="mb-2 block"><img src="${escapeHtml(post.author.cover_url)}" alt="" class="h-auto max-h-64 w-full rounded-2xl border border-purple-500/40 bg-purple-950/60 object-contain" loading="lazy" /></a>`
     : ''
-  const avatarOverlap = post.author?.cover_url ? ' -mt-9 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
+  const avatarOverlap = post.author?.cover_url ? ' shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
   const avatar = post.author?.avatar_url
     ? `<img src="${escapeHtml(post.author.avatar_url)}" alt="" class="h-11 w-11 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
     : `<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60${avatarOverlap}">⚡</span>`
@@ -2905,9 +2905,9 @@ function searchPostCardHtml(post: SearchPost): string {
 
 function searchMemberHtml(member: SearchProfile): string {
   const cover = member.cover_url
-    ? `<a href="/profile/${encodeURIComponent(member.username)}" class="mb-2 block"><img src="${escapeHtml(member.cover_url)}" alt="" class="h-20 w-full rounded-2xl border border-purple-500/40 object-cover" loading="lazy" /></a>`
+    ? `<a href="/profile/${encodeURIComponent(member.username)}" class="mb-2 block"><img src="${escapeHtml(member.cover_url)}" alt="" class="h-auto max-h-64 w-full rounded-2xl border border-purple-500/40 bg-purple-950/60 object-contain" loading="lazy" /></a>`
     : ''
-  const avatarOverlap = member.cover_url ? ' -mt-10 ml-2 shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
+  const avatarOverlap = member.cover_url ? ' shadow-[0_0_12px_rgba(157,78,221,0.6)]' : ''
   const avatar = member.avatar_url
     ? `<img src="${escapeHtml(member.avatar_url)}" alt="" class="h-14 w-14 shrink-0 rounded-full border-2 border-purple-950 object-cover${avatarOverlap}" loading="lazy" />`
     : `<span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-purple-950 bg-purple-950/60 text-2xl${avatarOverlap}" aria-hidden="true">⚡</span>`
